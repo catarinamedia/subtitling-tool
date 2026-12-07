@@ -164,7 +164,10 @@
 ^Vamos obter almoço\.	Vamos ao pequeno-almoço.
 ^Parniz\?	Bernie's?
 
-# 15:40 Tony: "Bom dia, bambino." then, in Italian, "Vuoi mangiare?"
-@15:40	^O que é que o patrão\s+guardou uns belos ossos para$	Bom dia, bambino.
-+15:44.7-15:48.2	Vuoi mangiare?
+# 15:38 Tony: "Bom dia, bambino. Vuoi mangiare? O quê? Aqui o patrão
+# guardou uns belos ossos para ti."
++15:38.2-15:39.5	Bom dia, bambino.
++15:39.5-15:40.45	Vuoi mangiare?
++15:40.5-15:41.4	O quê?
+@15:40	^O que é que o patrão\s+guardou uns belos ossos para$	Aqui o patrão guardou uns belos ossos para ti.	15:42.0
 @15:47	^ti\?$	
