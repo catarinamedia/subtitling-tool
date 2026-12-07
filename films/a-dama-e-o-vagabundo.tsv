@@ -142,7 +142,8 @@
 \bfico para ali\b	viro para ali
 \bentregar, é o meu banco	enterrar, é o meu banco
 
-# 10:22 Dama calls out: "Joca! Oh, Joca! … Joca!" (no "Olá")
+# 10:22 Dama calls out: "Joca! Oh, Joca! … Olá, Joca."
 @10:22	^Joca! Oh,$	Joca!
 @10:26	^Joca!$	Oh, Joca!
 @10:32	^Olá,$	
+@10:34	^Joca!$	Olá, Joca.
