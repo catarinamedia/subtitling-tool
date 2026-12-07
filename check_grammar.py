@@ -44,7 +44,7 @@ SUSPECT = [
     (r"\b(de|em|para|com|por)\s+(abrir|fechar|correr|andar|ver|dar|pôr)\s+(contra|sobre|entre|dentro)\b",
      "preposition + infinitive where a noun belongs"),
     # article disagreeing with the following noun is usually a mishearing
-    (r"\b(o)\s+(uma|umas)\b|\b(a)\s+(um|uns)\b", "article disagreement"),
+    (r"\b(o)\s+(uma|umas)\b", "article disagreement"),   # "a um" is usually the preposition
     # gerund immediately after a noun, where Portugal uses a+infinitive or an
     # agent noun — a real grammar fault rather than a missing full stop
     (r"\b(um|uma|o|a)\s+\w+\s+\w+ndo\b(?!\s+(para|que|e))", "gerund after a noun"),

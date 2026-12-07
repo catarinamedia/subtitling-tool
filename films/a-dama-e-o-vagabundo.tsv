@@ -1,0 +1,56 @@
+# A Dama e o Vagabundo (1955), European Portuguese dub — what Whisper mishears.
+# Pass with: --fixes films/a-dama-e-o-vagabundo.tsv
+# regex<TAB>replacement, case-insensitive.
+
+# names
+\bdona dama\b	Dona Dama
+(?<!uma )(?<!autêntica )\bdama\b	Dama
+\bdamazinha\b	Damazinha
+\btruta\b	Truta
+\btia sara\b	Tia Sara
+\bborracho\b	Borracho
+\bo vagabundo\b	o Vagabundo
+\bCriso\b	Querido
+\bTónis\b	Tony's
+\bcoquer ?spaniel\b	cocker spaniel
+
+# the muzzle
+\b(u)m açaí\b	\1m açaimo
+\bcolar e assign\b	coleira e açaimo
+\bassaimes?\b	açaimo
+\bassaimo\b	açaimo
+\bda Saima, é a Iena\b	de açaimo, é a hiena
+\baquele açaimo\b	aquele açaimo
+
+# misheard words
+\bgoer\b	roer
+\bcoquetaram\b	cortaram
+\b(uma|esta) colega\b	\1 coleira
+\bsentido do fago\b	sentido do faro
+\bum de gama\b	um drama
+\bprimeiras senhoras\b	primeiro as senhoras
+\brefeit[oa] de uma figa\b	rafeiro de uma figa
+\brefeiro\b	rafeiro
+\bsegonhas\b	cegonhas
+\bcão de graça\b	cão de raça
+\bFoga\b	Fora
+\bdoou\b	doeu
+\bEsquece-me\b	Esqueci-me
+\bLalu\b	Lá-lá-lu
+\bazurmece\b	adormece
+\bcaçota\b	casota
+\bmetália\b	medalha
+\bmordome\b	mordomo
+\binsupagáveis\b	inseparáveis
+\blágrimas muito confortáveis\b	lares muito confortáveis
+\bnobleza\b	nobreza
+\bcalcanhar de aquilas\b	calcanhar de Aquiles
+\bcalcanhar aquilo\b	calcanhar de Aquiles
+
+# "He's a Tramp"
+\bEvadiu\b	É vadio
+\bpoema evádio\b	poema, é vadio
+\bévádio\b	é vadio
+\bvádio\b	vadio
+\bJoker\b	Joca
+\bDruta\b	Truta

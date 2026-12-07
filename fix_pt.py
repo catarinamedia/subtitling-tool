@@ -58,6 +58,7 @@ def main():
         silent_until = float(sys.argv[sys.argv.index("--silent-until") + 1])
     blocks = open(src, encoding="utf-8").read().strip().split("\n\n")
     out, dropped, changed = [], 0, 0
+    last_text, last_secs = None, -99.0
     for b in blocks:
         lines = b.split("\n")
         if len(lines) < 3:
@@ -72,6 +73,13 @@ def main():
         if JUNK.match(body.strip()):
             dropped += 1
             continue
+        # Whisper stuck in a loop repeats a line; once is enough on screen
+        flat = " ".join(body.split()).lower()
+        if flat == last_text and secs - last_secs < 4.0:
+            dropped += 1
+            last_secs = secs
+            continue
+        last_text, last_secs = flat, secs
         new = fix(body)
         if new != body:
             changed += 1

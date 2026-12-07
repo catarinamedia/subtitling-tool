@@ -77,20 +77,39 @@ def extract_audio(film, track, dst, hq=False):
                     "-map", "0:a:%d" % track, *fmt, dst], check=True)
 
 
-def isolate_vocals(wav, workdir):
-    """Split voices from music with Demucs; returns (vocals, music) paths."""
-    subprocess.run([sys.executable, "-m", "demucs.separate", "-n", "htdemucs",
-                    "--two-stems", "vocals", "-o", workdir, wav], check=True)
-    stem = os.path.join(workdir, "htdemucs",
-                        os.path.splitext(os.path.basename(wav))[0])
-    vocals, music = os.path.join(stem, "vocals.wav"), os.path.join(stem, "no_vocals.wav")
-    # back to 16 kHz mono for everything downstream
-    for p in (vocals, music):
-        tmp = p + ".16k.wav"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", p,
-                        "-ac", "1", "-ar", str(SR), tmp], check=True)
-        os.replace(tmp, p)
-    return vocals, music
+def isolate_vocals(wav, workdir, chunk=300):
+    """Split voices from music with Demucs; returns (vocals, music) paths.
+
+    A whole film at once needs more memory than most machines have, so the
+    audio is separated in chunks of `chunk` seconds and stitched back."""
+    parts = os.path.join(workdir, "parts")
+    os.makedirs(parts, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", wav, "-f", "segment",
+                    "-segment_time", str(chunk), "-c", "copy",
+                    os.path.join(parts, "p%03d.wav")], check=True)
+    names = sorted(f for f in os.listdir(parts) if re.match(r"p\d{3}\.wav$", f))
+    for n, name in enumerate(names, 1):
+        stem = os.path.join(workdir, "htdemucs", name[:-4])
+        if os.path.exists(os.path.join(stem, "no_vocals.wav")):
+            continue                        # resumable after an interruption
+        print("      chunk %d/%d" % (n, len(names)), flush=True)
+        subprocess.run([sys.executable, "-m", "demucs.separate", "-n", "htdemucs",
+                        "--two-stems", "vocals", "-o", workdir,
+                        os.path.join(parts, name)], check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    out = []
+    for kind in ("vocals", "no_vocals"):
+        lst = os.path.join(workdir, kind + ".txt")
+        with open(lst, "w") as fh:
+            for name in names:
+                fh.write("file '%s'\n" % os.path.abspath(
+                    os.path.join(workdir, "htdemucs", name[:-4], kind + ".wav")))
+        dst = os.path.join(workdir, kind + ".wav")
+        # back to 16 kHz mono for everything downstream
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0",
+                        "-i", lst, "-ac", "1", "-ar", str(SR), dst], check=True)
+        out.append(dst)
+    return out[0], out[1]
 
 
 def load(path):
@@ -110,19 +129,35 @@ def speech_regions(audio):
     return [(t["start"], t["end"]) for t in ts]
 
 
+def speech_windows(regions, total, target=600.0):
+    """Cut the film into windows of about `target` seconds, each ending in a
+    pause, so a whole film never has to sit in Whisper's memory at once and
+    no line is cut in half."""
+    if not regions:
+        return [(0.0, total)]
+    windows, start = [], 0.0
+    for (s0, e0), (s1, _) in zip(regions, regions[1:] + [(total, total)]):
+        if e0 - start >= target:
+            cut = (e0 + s1) / 2             # middle of the silence after this
+            windows.append((start, cut))
+            start = cut
+    windows.append((start, total))
+    return windows
+
+
 def overlap(a, z, regions):
     got = sum(max(0.0, min(z, e) - max(a, s)) for s, e in regions)
     return got / max(z - a, 1e-6)
 
 
-def find_songs(regions, music, min_len=8.0):
+def find_songs(regions, music, min_len=12.0):
     """Voice over sustained loud music is singing, more often than not."""
     import numpy as np
     hop = SR // 2                                   # half-second frames
     frames = len(music) // hop
     rms = np.array([np.sqrt(np.mean(music[i * hop:(i + 1) * hop] ** 2))
                     for i in range(frames)])
-    loud = rms > max(np.percentile(rms, 70), 0.02)
+    loud = rms > np.percentile(rms, 80)          # relative: mixes vary a lot
     songs, start = [], None
     for i in range(frames + 1):
         t = i * 0.5
@@ -190,8 +225,13 @@ def align(segments, audio, lang):
         r = whisperx.align([{"start": s["start"], "end": s["end"], "text": s["text"]}],
                            model, meta, audio, "cpu", return_char_alignments=False)
         words = [w for sub in r["segments"] for w in sub.get("words", [])]
-        if not words:
-            continue
+        if not any(w.get("start") is not None for w in words):
+            # The aligner gave up (often on singing): spread the words evenly
+            # over Whisper's own span rather than lose the line.
+            toks = s["text"].split()
+            step = (s["end"] - s["start"]) / max(len(toks), 1)
+            words = [{"word": t, "start": s["start"] + i * step,
+                      "end": s["start"] + (i + 1) * step} for i, t in enumerate(toks)]
         out.append({"start": s["start"], "end": s["end"], "text": s["text"],
                     "words": words, "avg_logprob": s["avg_logprob"],
                     "no_speech_prob": s["no_speech_prob"]})
@@ -232,6 +272,10 @@ def build_cues(words):
             cur.clear()
 
     for i, w in enumerate(words):
+        # Whisper ends a segment where a line ends, punctuated or not;
+        # running two segments into one cue glues separate lines together.
+        if cur and w["seg"] != cur[-1]["seg"]:
+            flush()
         if cur:
             text = " ".join(x["w"] for x in cur + [w])
             gap = w["a"] - cur[-1]["z"]
@@ -311,7 +355,41 @@ def run(film, outdir, track=0, lang="pt", model="large-v3", backend="auto",
     if prompt is None and lang == "pt":
         prompt = PROMPT_PT
     fn = transcribe_mlx if backend == "mlx" else transcribe_faster
-    segs = fn(audio, lang, model, prompt)
+    segs = []
+    windows = speech_windows(regions, len(audio) / SR)
+    cache = os.path.join(work, "segments")
+    os.makedirs(cache, exist_ok=True)
+    def window(a, z, name):
+        done = os.path.join(cache, "%s_%s.json" % (name, model))
+        if os.path.exists(done):            # resumable after an interruption
+            return json.load(open(done, encoding="utf-8"))
+        # Halves already on disk mean this window ran out of memory before.
+        split_before = any(f.startswith(name) and f[len(name)] in "ab"
+                           for f in os.listdir(cache))
+        if not split_before:
+            # Each window runs in a fresh process: Whisper's memory grows over
+            # a long run, and a film's worth of it can exceed a laptop's.
+            print("      window %s  (%d:%02d–%d:%02d)" % (
+                name, a // 60, a % 60, z // 60, z % 60), flush=True)
+            r = subprocess.run([sys.executable, os.path.abspath(__file__), "--_window",
+                                listen, str(a), str(z), backend, model, lang,
+                                prompt or "", done])
+            if r.returncode == 0:
+                return json.load(open(done, encoding="utf-8"))
+        if z - a < 90:
+            raise RuntimeError("transcription keeps failing at %d:%02d" % (a // 60, a % 60))
+        # Out of memory, usually in a song: halve the window, cut at a pause.
+        mid = (a + z) / 2
+        pauses = [(e + s1) / 2 for (_, e), (s1, _) in zip(regions, regions[1:])
+                  if a + 30 < (e + s1) / 2 < z - 30]
+        if pauses:
+            mid = min(pauses, key=lambda t: abs(t - mid))
+        if not split_before:
+            print("      …too much for one go, splitting at %d:%02d" % (mid // 60, mid % 60))
+        return window(a, mid, name + "a") + window(mid, z, name + "b")
+
+    for n, (a, z) in enumerate(windows, 1):
+        segs += window(a, z, "%03d" % n)
 
     before = len(segs)
     if not keep_all:
@@ -321,7 +399,13 @@ def run(film, outdir, track=0, lang="pt", model="large-v3", backend="auto",
           % (len(segs), before - len(segs)))
 
     print("  5/6 aligning every word to the audio…")
-    segs = align(segs, audio, lang)
+    aligned = os.path.join(work, "aligned_%s.json" % model)
+    if os.path.exists(aligned) and not keep_all:
+        segs = json.load(open(aligned, encoding="utf-8"))
+    else:
+        segs = align(segs, audio, lang)
+        with open(aligned, "w", encoding="utf-8") as fh:
+            json.dump(segs, fh, ensure_ascii=False)
 
     print("  6/6 cutting into subtitles…")
     cues = build_cues(words_of(segs))
@@ -353,7 +437,27 @@ def run(film, outdir, track=0, lang="pt", model="large-v3", backend="auto",
             "times": os.path.join(outdir, "word_times.json")}
 
 
+def window_worker(path, a, z, backend, model, lang, prompt, out):
+    """Transcribe one stretch of the audio and write its segments as JSON."""
+    import numpy as np
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(a), "-t", str(z - a),
+                          "-i", path, "-f", "f32le", "-ac", "1", "-ar", str(SR), "-"],
+                         capture_output=True, check=True).stdout
+    audio = np.frombuffer(raw, dtype=np.float32).copy()
+    fn = transcribe_mlx if backend == "mlx" else transcribe_faster
+    part = fn(audio, lang, model, prompt or None)
+    for s in part:
+        s["start"] += a
+        s["end"] += a
+    with open(out, "w", encoding="utf-8") as fh:
+        json.dump(part, fh, ensure_ascii=False)
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--_window":
+        _, _, path, a, z, backend, model, lang, prompt, out = sys.argv
+        window_worker(path, float(a), float(z), backend, model, lang, prompt, out)
+        return
     p = argparse.ArgumentParser(
         description="Transcribe a film into timed, subtitle-sized cues.")
     p.add_argument("film")
