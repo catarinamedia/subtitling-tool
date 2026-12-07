@@ -397,6 +397,16 @@ def snap_starts(cues, regions):
         if new < c["end"] - 0.3:
             c["start"] = new
             moved += 1
+    # …and end where it ends: a capped last word must not cut a line short
+    # while the voice carries on ("…já lhe disse!")
+    for i, c in enumerate(cues):
+        if c.get("lyr"):
+            continue
+        nxt = cues[i + 1]["start"] if i + 1 < len(cues) else c["end"] + 10
+        for r in regions:
+            if r[0] < c["end"] < r[1] and r[1] <= nxt - 0.1 and r[1] - c["end"] < 3.0:
+                c["end"] = r[1]
+                break
     return moved
 
 
