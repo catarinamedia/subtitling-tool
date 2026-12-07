@@ -107,8 +107,43 @@ def extract_lyrics(page):
     return [html.unescape(l) for l in best]
 
 
-def fetch(url):
-    """Download a lyrics page and save its lyrics as lyrics/<page-name>.txt."""
+def wikitext_lyrics(text):
+    """Lyrics out of a wiki page's raw source (Fandom and other MediaWiki
+    sites): templates, links, formatting and tags stripped; the largest run of
+    short lines wins, as with web pages."""
+    t = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    for _ in range(3):                                   # nested {{templates}}
+        t = re.sub(r"\{\{[^{}]*\}\}", "", t)
+    t = re.sub(r"\{\|.*?\|\}", "", t, flags=re.S)        # tables
+    t = re.sub(r"\[\[(?:File|Ficheiro|Arquivo|Imagem|Image|Category|Categoria):[^\]]*\]\]", "", t, flags=re.I)
+    t = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", t)
+    t = re.sub(r"\[https?://\S+ ([^\]]*)\]", r"\1", t)
+    t = re.sub(r"'{2,}", "", t)
+    t = re.sub(r"<br\s*/?>", "\n", t, flags=re.I)
+    t = re.sub(r"<[^>]+>", "", t)
+    blocks, cur = [], []
+    for line in t.splitlines():
+        line = html.unescape(line).strip()
+        if not line or re.match(r"^=+.*=+$", line) or line.startswith(("*", "#", "|", "!")):
+            if cur:
+                blocks.append(cur)
+            cur = []
+            continue
+        cur.append(line)
+    if cur:
+        blocks.append(cur)
+    best, best_score = None, 0
+    for lines in blocks:
+        short = [l for l in lines if 1 <= len(l.split()) <= 14 and len(l) <= 90]
+        score = len(short) - 2 * (len(lines) - len(short))
+        if score > best_score and len(lines) >= 4:
+            best, best_score = lines, score
+    if not best:
+        raise ValueError("no lyrics found in the wiki page")
+    return best
+
+
+def download(url):
     req = urllib.request.Request(url, headers={
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
                       "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
@@ -116,8 +151,31 @@ def fetch(url):
         "Accept-Language": "pt-PT,pt;q=0.9,en;q=0.8"})
     with urllib.request.urlopen(req, timeout=30) as r:
         charset = r.headers.get_content_charset() or "utf-8"
-        page = r.read().decode(charset, errors="replace")
-    lines = extract_lyrics(page)
+        return r.read().decode(charset, errors="replace")
+
+
+def fetch(url):
+    """Download a lyrics page and save its lyrics as lyrics/<page-name>.txt.
+    Returns None, with a note, if the page can't be had."""
+    try:
+        lines = extract_lyrics(download(url))
+    except Exception as e:
+        lines = None
+        first = e
+        # Wikis (Fandom and the like) often refuse scripts on their pages but
+        # serve the page's raw source: /wiki/Title -> /index.php?title=Title&action=raw
+        m = re.match(r"^(https?://[^/]+(?:/[a-z]{2}(?:-[a-z]{2})?)?)/wiki/([^?#]+)", url)
+        if m:
+            try:
+                raw = "%s/index.php?title=%s&action=raw" % (m.group(1), m.group(2))
+                lines = wikitext_lyrics(download(raw))
+            except Exception:
+                pass
+        if lines is None:
+            print("      couldn't get lyrics from %s (%s) — skipping this song. "
+                  "Copy the lyrics into a .txt file in lyrics/ and pass that instead."
+                  % (url, first))
+            return None
     name = url.split("?")[0].rstrip("/").rsplit("/", 1)[-1]
     name = re.sub(r"\.(html?|php|aspx?)$", "", name.lower())
     slug = re.sub(r"[^a-z0-9]+", "-", name).strip("-")
@@ -139,7 +197,7 @@ def parse_spec(spec):
     else:
         src, rng = spec, None
     if re.match(r"^https?://", src):
-        src = fetch(src)
+        src = fetch(src)                    # None if the page couldn't be had
     return src, rng
 
 
@@ -288,7 +346,13 @@ def apply(segments, specs, audio, lang, min_score=0.5):
         if spec.startswith("other-dub:"):    # another dub's lyrics: near-identical only
             spec, need = spec[len("other-dub:"):], max(min_score, OTHER_DUB_MIN)
         path, rng = parse_spec(spec)
-        lines = read_lines(path)
+        if path is None:
+            continue
+        try:
+            lines = read_lines(path)
+        except (OSError, ValueError) as e:
+            print("      skipping %s: %s" % (path, e))
+            continue
         if rng is None:
             rng, score = locate(segments, lines)
             if rng is None:
