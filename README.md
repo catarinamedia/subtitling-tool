@@ -38,7 +38,7 @@ to spend listening time.
 | 2 | `format_srt.py` | Presentation. Two lines of 42 maximum, broken where it reads best — balanced, after punctuation, never stranding *o* or *de* at a line end. Songs marked `♪ … ♪`, two speakers split with dashes. |
 | 3 | `fix_pt.py` | Brazilian → European orthography (*gênio* → *génio*, *trem* → *comboio*) from `data/br_to_pt.tsv`, and strips text Whisper invents. |
 | 4 | `check_grammar.py` | Lines that are broken rather than merely misheard. Fixes the mechanical ones, reports the rest. A film's own names go in `films/<film>.tsv` (`--fixes`). |
-| 5 | `fix_timing.py` | Time on screen by reading speed — ~17 characters/second, 1.1–6s. |
+| 5 | `fix_timing.py` | Time on screen the professional way: never gone before the words are, half a second after the voice stops, long enough to read at 13 characters a second (`--cps`), 1–7s, no flickering gaps, and held to the film's shot changes, which `subtitle.py` finds with ffmpeg. |
 
 `subtitle.py` runs all five. `--skip-transcribe` reruns only steps 2–5, for
 when you have added words to the data files.

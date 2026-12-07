@@ -8,7 +8,8 @@ Runs, in order:
   format_srt.py     line wrapping, songs marked ♪, speaker dashes
   fix_pt.py         Brazilian -> European spelling, invented lines removed
   check_grammar.py  mechanical grammar fixes; the rest listed for a person
-  fix_timing.py     time on screen set by reading speed
+  fix_timing.py     time on screen: never before the words end, long enough
+                    to read, held to shot changes
 
 Everything lands in a folder beside the film (FILM-subs/), and the finished
 file is also written as FILM.pt.srt next to the film, which VLC, IINA and
@@ -24,6 +25,29 @@ film's fixes file.
 import argparse, os, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def detect_shots(film, dst):
+    """Shot changes from the picture, for timing subtitles to cuts. Cached."""
+    if os.path.exists(dst):
+        return dst
+    has_video = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries",
+         "stream=index", "-of", "csv=p=0", film],
+        capture_output=True, text=True).stdout.strip()
+    if not has_video:
+        return None
+    print("  finding shot changes…")
+    log = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-nostdin", "-i", film, "-map", "0:v:0",
+         "-vf", "scale=180:-2,select=gt(scene\\,0.30),showinfo", "-an", "-f", "null", "-"],
+        capture_output=True, text=True).stderr
+    import re
+    times = re.findall(r"pts_time:([0-9.]+)", log)
+    with open(dst, "w") as fh:
+        fh.write("\n".join(times) + "\n")
+    print("  %d shot changes" % len(times))
+    return dst
 
 
 def step(script, *args):
@@ -44,6 +68,9 @@ def main():
                    help="a song's lyrics as a text file (one sung line per line), "
                         "optionally with its time: 31:24-33:25=file.txt; repeat per song")
     p.add_argument("--silent-until", type=float, help="drop anything before this second")
+    p.add_argument("--cps", type=float, default=13.0,
+                   help="reading speed in characters a second: 13 (default) suits "
+                        "children's films and learners, 17 is the adult norm")
     p.add_argument("--skip-transcribe", action="store_true",
                    help="reuse raw.srt from an earlier run")
     a = p.parse_args()
@@ -84,7 +111,9 @@ def main():
     print("\n— grammar")
     step("check_grammar.py", fixed, checked, *(["--fixes", a.fixes] if a.fixes else []))
     print("\n— timing")
-    step("fix_timing.py", checked, final)
+    shots = detect_shots(a.film, os.path.join(out, "shots.txt"))
+    step("fix_timing.py", checked, final, "--cps", str(a.cps),
+         *(["--shots", shots] if shots else []))
 
     beside = base + ".pt.srt"
     shutil.copyfile(final, beside)
