@@ -25,6 +25,7 @@ FRAME = 1 / 25          # PAL; two frames is the minimum gap
 GAP = 2 * FRAME
 LEAD_IN = 0.12
 LEAD_OUT = 0.5
+MAX_HOLD = 1.2          # longest a line stays after its words, for reading
 MIN_DUR = 1.0
 MAX_DUR = 7.0
 CLOSE_GAP = 0.5         # gaps shorter than this are closed
@@ -80,7 +81,10 @@ def retime(cues, cps=13.0, shots=None):
     # ends: never before the words finish; then reading time and lead-out
     for i, c in enumerate(cues):
         chars = sum(len(t) for t in c["text"])
-        want = max(c["spoken"] + LEAD_OUT, c["a"] + max(MIN_DUR, chars / cps))
+        # reading time may hold a line past its words, but not for long: a
+        # subtitle hanging on in silence feels like it is waiting for nothing
+        want = max(c["spoken"] + LEAD_OUT,
+                   min(c["a"] + max(MIN_DUR, chars / cps), c["spoken"] + MAX_HOLD))
         want = min(want, max(c["spoken"], c["a"] + MAX_DUR))
         nxt = cues[i + 1]["a"] - GAP if i + 1 < len(cues) else None
         ns = next_shot(c["spoken"])

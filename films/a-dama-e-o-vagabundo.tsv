@@ -174,3 +174,8 @@
 \bvou tentar estafar-vos\b	vou tentar safar-vos
 ^Ei, tem-te espaço aí atrás!	Ei, o que é que se passa aí atrás?
 ^Pena! Gente fina!	Ena! Gente fina!
+# 17:34 "Olá, miúdas. Tudo bem?" … "Tudo mal, hã?"
++17:35.3-17:37.0	Tudo bem?
+@17:38	^Tudo bem\? Tudo mal, hã\?$	Tudo mal, hã?	17:38.0
+^Oh-oh! E cada árvore	Uh-oh! E cada árvore
+\bdas estrelas e das coleiras\b	das trelas e das coleiras
