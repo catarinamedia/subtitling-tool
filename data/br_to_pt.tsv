@@ -1,0 +1,49 @@
+# Brazilian -> European Portuguese. One pair per line, separated by a TAB.
+# Whole words only; matched case-insensitively. Add to it with every film.
+
+# circumflex in Brazil, acute in Portugal
+gênio	génio
+gênios	génios
+gênero	género
+gêneros	géneros
+gêmeo	gémeo
+gêmeos	gémeos
+gêmea	gémea
+gêmeas	gémeas
+tênis	ténis
+fêmea	fémea
+fêmeas	fémeas
+econômico	económico
+econômica	económica
+econômicos	económicos
+fenômeno	fenómeno
+fenômenos	fenómenos
+harmônico	harmónico
+harmônica	harmónica
+irônico	irónico
+irônica	irónica
+tônico	tónico
+tônica	tónica
+eletrônico	electrónico
+eletrônica	electrónica
+sinônimo	sinónimo
+antônimo	antónimo
+anônimo	anónimo
+cônsul	cónsul
+prêmio	prémio
+prêmios	prémios
+acadêmico	académico
+acadêmica	académica
+polêmico	polémico
+polêmica	polémica
+
+# vocabulary
+têrmo	termo
+ônibus	autocarro
+trem	comboio
+geladeira	frigorífico
+banheiro	casa de banho
+café da manhã	pequeno-almoço
+celular	telemóvel
+xícara	chávena
+time	equipa

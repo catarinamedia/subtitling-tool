@@ -1,0 +1,7 @@
+# Transcription and alignment
+whisperx==3.8.6            # faster-whisper + wav2vec2 forced alignment
+silero-vad>=6.0            # where people are actually speaking
+mlx-whisper>=0.4.3; sys_platform == "darwin" and platform_machine == "arm64"   # Whisper on Apple Silicon GPU
+
+# Optional, for --isolate-vocals (musicals, loud scores)
+demucs>=4.0.1

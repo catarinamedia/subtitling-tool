@@ -52,28 +52,42 @@ def parse(path):
     return cues
 
 
+# Words a line should never end on: breaking after them strands an article or
+# preposition from the noun it belongs to ("o | cão", "de | casa").
+NO_BREAK_AFTER = set("""
+a o as os um uma uns umas de do da dos das em no na nos nas por pelo pela
+pelos pelas para com sem que e ou nem se me te lhe nos vos mais muito tão
+ao à aos às num numa meu minha teu tua seu sua nosso nossa este esta esse
+essa aquele aquela não já
+""".split())
+
+
 def wrap(text):
-    """Two lines at most, broken as evenly as the text allows."""
+    """Two lines at most, broken where it reads best.
+
+    Every possible break is scored: lines should fit in 42 characters, be
+    close in length (bottom line a little longer looks best), break after
+    punctuation where possible, and never leave an article or preposition
+    hanging at the end of the top line."""
     if len(text) <= MAX_CHARS:
         return [text]
-    lines = textwrap.wrap(text, width=MAX_CHARS, break_long_words=False)
-    if len(lines) <= MAX_LINES:
-        return lines
-    # Too long for two lines at 42. Rather than emit one huge line, widen a
-    # little and balance the break — readable, and still well short of what
-    # would overflow the screen.
-    for width in (46, 50, 54):
-        lines = textwrap.wrap(text, width=width, break_long_words=False)
-        if len(lines) <= MAX_LINES:
-            return lines
-    # Still too long for two lines: split near the middle at a word boundary,
-    # which keeps both halves readable instead of leaving one enormous line.
-    mid = len(text) // 2
-    cut = text.rfind(" ", 0, mid + 10)
-    if cut <= 0:
-        cut = mid
-    a, b = text[:cut].strip(), text[cut:].strip()
-    return [a, b]
+    words = text.split()
+    best, best_score = None, None
+    for i in range(1, len(words)):
+        top, bottom = " ".join(words[:i]), " ".join(words[i:])
+        score = abs(len(top) - len(bottom))
+        if len(bottom) < len(top):
+            score += 3                       # prefer a pyramid: short over long
+        over = max(0, len(top) - MAX_CHARS) + max(0, len(bottom) - MAX_CHARS)
+        score += over * 10
+        last = words[i - 1].lower().strip(",.;:!?…\"'")
+        if words[i - 1][-1] in ",.;:!?…":
+            score -= 12
+        elif last in NO_BREAK_AFTER:
+            score += 25
+        if best_score is None or score < best_score:
+            best, best_score = [top, bottom], score
+    return best
 
 
 def split_speakers(text):
