@@ -77,7 +77,10 @@ of the lyrics is replaced by them and re-timed to the singing, and marked ♪.
 Films often sing a shorter version than the published lyrics, so lyric lines the
 film doesn't sing are simply skipped, and anything that doesn't match — dialogue
 over the music — is left alone. If a song can't be found, give its time:
-`--lyrics 31:24-33:25=https://…`.
+`--lyrics 31:24-33:25=https://…`. Given a time, the lyrics fill that whole
+stretch, timed to the singing, replacing whatever Whisper heard there — the way
+to subtitle a choir over the opening credits, or a song Whisper only half caught.
+Then trim the saved `.txt` to the lines the film actually sings.
 
 Lyrics from another dub (say, the Brazilian one) can still help where the two
 versions sing the same words: pass them with `--lyrics-other-dub` instead of

@@ -214,6 +214,13 @@ def pick_backend(name):
     return "faster"
 
 
+def align_each(segments, audio, lang):
+    """align(), one result per input line, in order."""
+    out = align(segments, audio, lang)
+    by = {(round(a["start"], 2), a["text"]): a for a in out}
+    return [by.get((round(s["start"], 2), s["text"])) for s in segments]
+
+
 def align(segments, audio, lang):
     import nltk, whisperx
     try:                                    # WhisperX's sentence splitter
@@ -253,6 +260,34 @@ def words_of(segments):
         for w in ws:
             words.append({"w": w["word"], "a": w.get("start"), "z": w.get("end"),
                           "seg": si, "lyr": bool(s.get("lyrics"))})
+    # The aligner sometimes stretches a word over the silence before or after
+    # it ("Oh," lasting three seconds), which puts a subtitle up long before
+    # anyone speaks. No spoken word lasts that long: keep its end, which the
+    # aligner gets right, and pull its start in (or, for the last word of a
+    # line, pull its end back). Sung words are left alone.
+    for k, w in enumerate(words):
+        if w["a"] is None or w["z"] is None or w["lyr"]:
+            continue
+        cap = min(1.2, 0.25 + 0.09 * len(w["w"]))
+        if w["z"] - w["a"] > cap:
+            last = k + 1 == len(words) or words[k + 1]["seg"] != w["seg"]
+            first = k == 0 or words[k - 1]["seg"] != w["seg"]
+            if first:
+                w["a"] = w["z"] - cap
+            elif last:
+                w["z"] = w["a"] + cap
+            # a long word mid-line is usually a pause after it: leave it
+    # A first word stranded far ahead of the rest of its line ("Isso" two
+    # seconds before "mesmo") was placed in the silence by mistake: bring it
+    # up against the word that follows.
+    for k in range(len(words) - 1):
+        w, nx = words[k], words[k + 1]
+        first = k == 0 or words[k - 1]["seg"] != w["seg"]
+        if (first and not w["lyr"] and nx["seg"] == w["seg"] and None not in
+                (w["a"], w["z"], nx["a"]) and nx["a"] - w["z"] > 1.2):
+            cap = min(0.6, 0.15 + 0.07 * len(w["w"]))
+            w["z"] = nx["a"] - 0.05
+            w["a"] = w["z"] - cap
     for i, w in enumerate(words):
         if w["a"] is None:
             prev = next((words[j]["z"] for j in range(i - 1, -1, -1)
@@ -420,19 +455,32 @@ def run(film, outdir, track=0, lang="pt", model="large-v3", backend="auto",
 
     before = len(segs)
     if not keep_all:
+        # Keep a line if real speech happens inside its span. Judged by the
+        # share alone, a short line Whisper stretched over a long silence
+        # ("Vá, Dama, vem cá" across 13 seconds) looked invented.
         segs = [s for s in segs
-                if overlap(s["start"], s["end"], regions) >= MIN_SPEECH_OVERLAP]
+                if overlap(s["start"], s["end"], regions) >= MIN_SPEECH_OVERLAP
+                or overlap(s["start"], s["end"], regions) * (s["end"] - s["start"]) >= 0.4]
     print("      %d segments, %d dropped as spoken over silence or music"
           % (len(segs), before - len(segs)))
 
     print("  5/6 aligning every word to the audio…")
+    # Alignment is the slow step, so every aligned line is cached by its
+    # Whisper timing and text: a rerun only aligns lines it hasn't seen.
     aligned = os.path.join(work, "aligned_%s.json" % model)
-    if os.path.exists(aligned) and not keep_all:
-        segs = json.load(open(aligned, encoding="utf-8"))
-    else:
-        segs = align(segs, audio, lang)
+    key = lambda s: "%.2f|%.2f|%s" % (s["start"], s["end"], s["text"].strip())
+    cache = {}
+    if os.path.exists(aligned):
+        old = json.load(open(aligned, encoding="utf-8"))
+        cache = old if isinstance(old, dict) else {key(s): s for s in old}
+    todo = [s for s in segs if key(s) not in cache]
+    if todo:
+        print("      %d line(s) to align" % len(todo))
+        for s, a in zip(todo, align_each(todo, audio, lang)):
+            cache[key(s)] = a
         with open(aligned, "w", encoding="utf-8") as fh:
-            json.dump(segs, fh, ensure_ascii=False)
+            json.dump(cache, fh, ensure_ascii=False)
+    segs = [cache[key(s)] for s in segs if cache.get(key(s))]
 
     lyric_songs = []
     if lyrics:

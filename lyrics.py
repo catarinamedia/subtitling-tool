@@ -346,6 +346,7 @@ def apply(segments, specs, audio, lang, min_score=0.5):
         if spec.startswith("other-dub:"):    # another dub's lyrics: near-identical only
             spec, need = spec[len("other-dub:"):], max(min_score, OTHER_DUB_MIN)
         path, rng = parse_spec(spec)
+        given = rng is not None
         if path is None:
             continue
         try:
@@ -359,6 +360,20 @@ def apply(segments, specs, audio, lang, min_score=0.5):
                 print("      %s: could not find this song (best match %.0f%%) — "
                       "give its time, e.g. 31:24-33:25=%s" % (path, score * 100, path))
                 continue
+        if given:
+            # You said exactly where the song is: the lyrics fill that range,
+            # timed to the singing, replacing whatever Whisper made of it — the
+            # way to cover a choir nobody transcribed, or lines Whisper missed.
+            # Edit the lyrics file to match what the film actually sings.
+            new = align_lines(lines, rng[0], rng[1], audio, lang, model, meta)
+            for t in new:
+                t["timed"] = True
+            kept = [sg for sg in segments if sg["end"] <= rng[0] or sg["start"] >= rng[1]]
+            segments = sorted(kept + new, key=lambda x: x["start"])
+            print("      %s: %d line(s) placed in %d:%02d–%d:%02d" % (
+                path, len(new), rng[0] // 60, rng[0] % 60, rng[1] // 60, rng[1] % 60))
+            songs.append(rng)
+            continue
         segments, n = correct(segments, lines, rng, need)
         # time each corrected line to the singing inside Whisper's own span
         timed = []
