@@ -19,7 +19,9 @@ def load_fixes(path):
     A line starting @M:SS (or @H:MM:SS) and a TAB applies only to the
     subtitle that starts at that moment, give or take two seconds:
         @4:41<TAB>^Dama\\.$<TAB>
-    An empty replacement that leaves a subtitle empty removes it."""
+    An empty replacement that leaves a subtitle empty removes it. A timed
+    fix may end with a third TAB and the moment the line really starts:
+        @5:38<TAB>^Para a cama! Quieta!<TAB>Quieta!<TAB>5:39.0"""
     out = []
     for line in open(path, encoding="utf-8"):
         line = line.rstrip("\n")
@@ -34,7 +36,13 @@ def load_fixes(path):
             if "\t" not in line:
                 continue
         pat, rep = line.split("\t", 1)
-        out.append((pat, rep, at))
+        start = None
+        if at is not None and "\t" in rep:
+            rep, st = rep.split("\t", 1)
+            start = 0.0
+            for part in st.strip().split(":"):
+                start = start * 60 + float(part)
+        out.append((pat, rep, at, start))
     return out
 
 
@@ -103,7 +111,7 @@ def main():
     src = sys.argv[1]
     report_only = "--report" in sys.argv
     dst = None if report_only else sys.argv[2]
-    fixes = [(p, r, None) for p, r in FIXES]
+    fixes = [(p, r, None, None) for p, r in FIXES]
     if "--fixes" in sys.argv:
         fixes += load_fixes(sys.argv[sys.argv.index("--fixes") + 1])
 
@@ -114,10 +122,17 @@ def main():
         stamp, body = b[1], "\n".join(b[2:])
         new = body
         t = secs(stamp)
-        for pat, rep, at in fixes:
+        for pat, rep, at, start in fixes:
             if at is not None and abs(t - at) > 2.0:
                 continue
-            new = re.sub(pat, rep, new, flags=re.I)
+            hit = re.sub(pat, rep, new, flags=re.I)
+            if start is not None and re.search(pat, new, re.I):
+                end = stamp.split(" --> ")[1]
+                h, rem = divmod(start, 3600)
+                m, sec = divmod(rem, 60)
+                stamp = "%02d:%02d:%06.3f --> %s" % (h, m, sec, end)
+                stamp = stamp.replace(".", ",", 1)
+            new = hit
         if new != body:
             fixed += 1
         if not new.strip():

@@ -283,7 +283,9 @@ def words_of(segments):
     for k in range(len(words) - 1):
         w, nx = words[k], words[k + 1]
         first = k == 0 or words[k - 1]["seg"] != w["seg"]
-        if (first and not w["lyr"] and nx["seg"] == w["seg"] and None not in
+        if (first and not w["lyr"] and nx["seg"] == w["seg"]
+                and not re.search(r"[.!?…,;:]$", w["w"])   # "Depressa!" stands alone
+                and None not in
                 (w["a"], w["z"], nx["a"]) and nx["a"] - w["z"] > 1.2):
             cap = min(0.6, 0.15 + 0.07 * len(w["w"]))
             w["z"] = nx["a"] - 0.05
@@ -334,8 +336,12 @@ def build_cues(words):
                     flush()
         cur.append(w)
         # a sentence end closes the cue once it is a reasonable size
+        # …or, however short, when the speaker pauses after it ("Depressa! |
+        # Nem mais um pio!"), so lines appear the way they're said
+        nxt = words[i + 1] if i + 1 < len(words) else None
+        paused = nxt is not None and nxt["a"] is not None and nxt["a"] - w["z"] >= 0.35
         if (not w["lyr"] and re.search(r"[.!?…]$", w["w"]) and not ABBREV.match(w["w"])
-                and len(" ".join(x["w"] for x in cur)) > 20):
+                and (len(" ".join(x["w"] for x in cur)) > 20 or paused)):
             flush()
     flush()
 

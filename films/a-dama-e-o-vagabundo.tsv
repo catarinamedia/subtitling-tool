@@ -131,3 +131,9 @@
 
 # lines that shouldn't be there
 @4:41	^Dama\.$	
+
+# 5:37 Querido: "Dama! Quieta, estás a ouvir? Para a cama. Depressa."
+@5:37	^Dama\.$	Dama!
+@5:38	^Para a cama! Quieta! Estás a ouvir\?$	Quieta, estás a ouvir?	5:39.0
+@5:40	^Para a cama!$	Para a cama.
+@5:43	^Depressa!$	Depressa.
