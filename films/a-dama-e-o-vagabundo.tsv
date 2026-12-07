@@ -15,12 +15,11 @@
 \bcoquer ?spaniel\b	cocker spaniel
 
 # the muzzle
-\b(u)m açaí\b	\1m açaimo
-\bcolar e assign\b	coleira e açaimo
+\b(u)m açaí\b	\1m açaime
+\bcolar e assign\b	coleira e açaime
 \bassaimes\b	açaimes
-\bassaimo\b	açaimo
-\bda Saima, é a Iena\b	de açaimo, é a hiena
-\baquele açaimo\b	aquele açaimo
+\bassaim[eo]\b	açaime
+\bda Saima, é a Iena\b	de açaime, é a hiena
 
 # misheard words
 \bgoer\b	roer
