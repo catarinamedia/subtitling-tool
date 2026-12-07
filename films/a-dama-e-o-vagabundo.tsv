@@ -140,4 +140,4 @@
 ^Pois é, ela já deve ter\b	Oiça, ela já deve ter
 ^Bem, ela já está tão crescida	Ela já está tão crescida
 \bfico para ali\b	viro para ali
-\bvou entregar, é o meu banco\b	vou enterrar, é o meu banco
+\bvou(\s+)entregar,	vou\1enterrar,
