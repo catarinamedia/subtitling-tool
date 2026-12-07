@@ -69,10 +69,12 @@ def list_tracks(film):
                                           tags.get("title", "")))
 
 
-def extract_audio(film, track, dst):
+def extract_audio(film, track, dst, hq=False):
+    """16 kHz mono for Whisper; full-quality stereo (hq) for Demucs, which
+    separates far better when it hears the original mix."""
+    fmt = ["-ac", "2", "-ar", "44100"] if hq else ["-ac", "1", "-ar", str(SR)]
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", film,
-                    "-map", "0:a:%d" % track, "-ac", "1", "-ar", str(SR), dst],
-                   check=True)
+                    "-map", "0:a:%d" % track, *fmt, dst], check=True)
 
 
 def isolate_vocals(wav, workdir):
@@ -294,7 +296,9 @@ def run(film, outdir, track=0, lang="pt", model="large-v3", backend="auto",
     listen, music = wav, None
     if vocals:
         print("  2/6 separating voices from music (Demucs — the slow part)…")
-        listen, music = isolate_vocals(wav, work)
+        hq = os.path.join(work, "audio_hq.wav")
+        extract_audio(film, track, hq, hq=True)
+        listen, music = isolate_vocals(hq, work)
     else:
         print("  2/6 vocal isolation skipped (add --isolate-vocals for musicals)")
 
