@@ -28,6 +28,11 @@ def load_fixes(path):
         if not line.strip() or line.lstrip().startswith("#") or "\t" not in line:
             continue
         at = None
+        if line.startswith("+"):
+            span, text = line[1:].split("\t", 1)
+            a, z = span.split("-")
+            INSERTS.append((to_secs(a), to_secs(z), text.replace("\\n", "\n")))
+            continue
         if line.startswith("@"):
             stamp, line = line[1:].split("\t", 1)
             at = 0.0
@@ -44,6 +49,24 @@ def load_fixes(path):
                 start = start * 60 + float(part)
         out.append((pat, rep, at, start))
     return out
+
+
+INSERTS = []
+
+
+def to_secs(t):
+    v = 0.0
+    for part in t.strip().split(":"):
+        v = v * 60 + float(part)
+    return v
+
+
+def clock(x):
+    ms = int(round(x * 1000))
+    h, ms = divmod(ms, 3600000)
+    m, ms = divmod(ms, 60000)
+    sec, ms = divmod(ms, 1000)
+    return "%02d:%02d:%02d,%03d" % (h, m, sec, ms)
 
 
 def secs(stamp):
@@ -112,6 +135,7 @@ def main():
     report_only = "--report" in sys.argv
     dst = None if report_only else sys.argv[2]
     fixes = [(p, r, None, None) for p, r in FIXES]
+    inserts = INSERTS
     if "--fixes" in sys.argv:
         fixes += load_fixes(sys.argv[sys.argv.index("--fixes") + 1])
 
@@ -144,6 +168,12 @@ def main():
         out.append([b[0], stamp, new])
 
     fixed += tidy(out)
+    out = [b for b in out if b[2].strip()]   # nothing left to show
+    # lines Whisper missed altogether, added by the fixes file
+    for a, z, text in inserts:
+        out.append([0, "%s --> %s" % (clock(a), clock(z)), text])
+        fixed += 1
+    out.sort(key=lambda b: secs(b[1]))
     print(f"  {fixed} line(s) corrected automatically")
     print(f"  {len(flagged)} line(s) need a human ear:\n")
     for t, txt, why in flagged[:40]:

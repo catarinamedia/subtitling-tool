@@ -271,7 +271,9 @@ def words_of(segments):
         cap = min(1.2, 0.25 + 0.09 * len(w["w"]))
         if w["z"] - w["a"] > cap:
             last = k + 1 == len(words) or words[k + 1]["seg"] != w["seg"]
-            first = k == 0 or words[k - 1]["seg"] != w["seg"]
+            # the first word of a line, or of a sentence inside one
+            first = (k == 0 or words[k - 1]["seg"] != w["seg"]
+                     or re.search(r"[.!?…]$", words[k - 1]["w"] or ""))
             if first:
                 w["a"] = w["z"] - cap
             elif last:
@@ -340,8 +342,11 @@ def build_cues(words):
         # Nem mais um pio!"), so lines appear the way they're said
         nxt = words[i + 1] if i + 1 < len(words) else None
         paused = nxt is not None and nxt["a"] is not None and nxt["a"] - w["z"] >= 0.35
+        # A question ends its subtitle too: the answer is often someone else's
+        # ("Você gosta?" | "Muito.")
         if (not w["lyr"] and re.search(r"[.!?…]$", w["w"]) and not ABBREV.match(w["w"])
-                and (len(" ".join(x["w"] for x in cur)) > 20 or paused)):
+                and (len(" ".join(x["w"] for x in cur)) > 20 or paused
+                     or w["w"].endswith("?"))):
             flush()
     flush()
 

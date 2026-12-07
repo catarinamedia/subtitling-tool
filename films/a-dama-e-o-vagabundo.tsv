@@ -148,3 +148,8 @@
 @10:32	^Olá,$	
 @10:34	^Joca!$	Olá, Joca.
 @10:39	^Diferente\? Tomou banho\?$	Tomou banho?	10:40.9
+
+# 11:33 Dama, missed by Whisper; Joca goes on "Está a sonhar com..."
++11:33.5-11:35.6	Ele está a sonhar.
+^Sonhar com aqueles dias	Está a sonhar com aqueles dias
+\bnos Pantanais\b	nos pantanais
