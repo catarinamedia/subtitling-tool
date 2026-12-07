@@ -24,7 +24,7 @@ Writes into OUTDIR:
   raw.srt          subtitles, one cue per readable line, word-accurate timings
   word_times.json  segment timings (the format apply_times.py reads)
   review.txt       the lines Whisper was least sure of, worst first
-  songs.txt        (with --isolate-vocals) sung ranges, ready for --songs
+  songs.txt        songs located from --lyrics (and by ear with --detect-songs)
 
     python3 transcribe.py FILM [-o OUTDIR] [--track N] [--isolate-vocals]
     python3 transcribe.py FILM --list-tracks
@@ -284,8 +284,9 @@ def build_cues(words):
         if cur:
             text = " ".join(x["w"] for x in cur + [w])
             gap = w["a"] - cur[-1]["z"]
-            if (gap >= PAUSE or len(text) > MAX_CHARS
-                    or w["z"] - cur[0]["a"] > MAX_DUR):
+            lyric = w["lyr"] and cur[-1]["lyr"]   # a sung line stays whole
+            if (len(text) > MAX_CHARS
+                    or (not lyric and (gap >= PAUSE or w["z"] - cur[0]["a"] > MAX_DUR))):
                 # prefer to break after the last comma in what we have
                 cut = next((k for k in range(len(cur) - 1, 0, -1)
                             if re.search(r"[,;:]$", cur[k]["w"])), None)
@@ -298,7 +299,7 @@ def build_cues(words):
                     flush()
         cur.append(w)
         # a sentence end closes the cue once it is a reasonable size
-        if (re.search(r"[.!?…]$", w["w"]) and not ABBREV.match(w["w"])
+        if (not w["lyr"] and re.search(r"[.!?…]$", w["w"]) and not ABBREV.match(w["w"])
                 and len(" ".join(x["w"] for x in cur)) > 20):
             flush()
     flush()
@@ -353,7 +354,7 @@ def write_review(cues, segments, path, n=60):
 # ---------------------------------------------------------------- main
 
 def run(film, outdir, track=0, lang="pt", model="large-v3", backend="auto",
-        vocals=False, prompt=None, keep_all=False, lyrics=None):
+        vocals=False, prompt=None, keep_all=False, lyrics=None, detect_songs=False):
     os.makedirs(outdir, exist_ok=True)
     work = os.path.join(outdir, "work")
     os.makedirs(work, exist_ok=True)
@@ -456,10 +457,12 @@ def run(film, outdir, track=0, lang="pt", model="large-v3", backend="auto",
     write_review(cues, segs, os.path.join(outdir, "review.txt"))
 
     songs = []
-    if music:
+    if music and detect_songs:
         songs = find_songs(regions, load(music))
     # a song you gave lyrics for is a song, whatever the detector thought
     songs = sorted(set(songs) | set(lyric_songs))
+    with open(os.path.join(outdir, "songs.txt"), "w") as fh:
+        fh.write("")                        # nothing stale from an earlier run
     if songs or lyric_songs:
         spec = ",".join("%d-%d" % (a, b) for a, b in songs)
         with open(os.path.join(outdir, "songs.txt"), "w") as fh:
@@ -509,6 +512,9 @@ def main():
     p.add_argument("--prompt", help="override the European Portuguese prompt")
     p.add_argument("--keep-all", action="store_true",
                    help="keep segments VAD heard no speech in")
+    p.add_argument("--detect-songs", action="store_true",
+                   help="guess song ranges from voice over loud music (unreliable: "
+                        "busy scenes look like songs); --songs is better")
     p.add_argument("--lyrics", action="append",
                    help="a song's lyrics as a text file, one line per sung line; "
                         "optionally with its time: 31:24-33:25=file.txt (repeatable)")
@@ -522,7 +528,7 @@ def main():
         list_tracks(a.film)
         return
     run(a.film, a.out, a.track, a.lang, a.model, a.backend,
-        a.isolate_vocals, a.prompt, a.keep_all, a.lyrics)
+        a.isolate_vocals, a.prompt, a.keep_all, a.lyrics, a.detect_songs)
 
 
 if __name__ == "__main__":

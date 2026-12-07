@@ -61,7 +61,9 @@ def main():
     p.add_argument("--track", type=int, default=0, help="audio track (see transcribe.py --list-tracks)")
     p.add_argument("--model", default="large-v3", help="large-v3 or large-v3-turbo")
     p.add_argument("--isolate-vocals", action="store_true",
-                   help="separate voices from music first; finds songs too")
+                   help="separate voices from music first; recommended for musicals")
+    p.add_argument("--detect-songs", action="store_true",
+                   help="guess song ranges by ear (unreliable; prefer --songs/--lyrics)")
     p.add_argument("--songs", help="sung second ranges, e.g. 90-140,600-700 (overrides detection)")
     p.add_argument("--fixes", help="this film's own fixes, e.g. films/beauty-and-the-beast.tsv")
     p.add_argument("--lyrics", action="append",
@@ -92,7 +94,8 @@ def main():
     else:
         import transcribe
         transcribe.run(a.film, out, track=a.track, model=a.model,
-                       vocals=a.isolate_vocals, lyrics=a.lyrics)
+                       vocals=a.isolate_vocals, lyrics=a.lyrics,
+                       detect_songs=a.detect_songs)
 
     # songs you name and songs found (or given lyrics) both count
     ranges = [r for r in (a.songs or "").split(",") if r]

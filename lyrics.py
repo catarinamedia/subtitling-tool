@@ -149,11 +149,19 @@ def clock(t):
     return secs
 
 
+CLUTTER = re.compile(r"^(you might also like|\d*\s*embed|\d+\s*contributors?.*|"
+                     r"translations?|.*lyrics$|see .* live|get tickets.*)$", re.I)
+
+
 def read_lines(path):
     lines = []
     for line in open(path, encoding="utf-8"):
         line = line.strip()
-        if not line or re.match(r"^[\[(].*[\])]$", line):   # [Refrão], (x2)
+        # a lyrics site's page title glued onto the first line: "Song LyricsPois…"
+        line = re.sub(r"^.*?Lyrics(?=[A-ZÀ-Ý¿¡])", "", line)
+        line = re.sub(r"\d*Embed$", "", line).strip()
+        if (not line or re.match(r"^[\[(].*[\])]$", line)     # [Refrão], (x2)
+                or CLUTTER.match(line)):
             continue
         lines.append(line)
     if not lines:
@@ -167,7 +175,7 @@ def norm(text):
     return re.sub(r"[^a-z0-9 ]+", " ", text).split()
 
 
-def locate(segments, lines, pad=1.0):
+def locate(segments, lines, pad=0.5):
     """The run of consecutive segments that sounds most like the lyrics.
 
     Whisper mangles sung words, but enough of them survive for the song to
@@ -224,8 +232,53 @@ def align_lines(lines, a, z, audio, lang, model, meta):
     return out
 
 
+def similarity(a, b):
+    a, b = norm(a), norm(b)
+    if not a or not b:
+        return 0.0
+    sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    return 2 * sum(m.size for m in sm.get_matching_blocks()) / (len(a) + len(b))
+
+
+def correct(segments, lines, rng, min_score=0.5):
+    """Match lyric lines to what Whisper heard, one segment at a time.
+
+    Films often sing a shorter version than the full lyrics, so lyrics are
+    never stretched over a stretch of film: each Whisper segment inside the
+    song's range is compared with one to three consecutive lyric lines, and
+    replaced only when it clearly is them. Lines the film doesn't sing are
+    skipped; anything that isn't a match — dialogue — is left alone."""
+    a, z = rng
+    used, out, replaced = set(), [], 0
+    pos = 0
+    for s in segments:
+        if s["end"] <= a or s["start"] >= z or s.get("lyrics"):
+            out.append(s)
+            continue
+        best, best_score = None, min_score
+        # look ahead from where the song has got to, then anywhere (choruses)
+        order = list(range(pos, min(pos + 10, len(lines)))) + list(range(len(lines)))
+        for i in order:
+            for n in (1, 2, 3):
+                if i + n > len(lines):
+                    break
+                cand = lines[i:i + n]
+                sc = similarity(s["text"], " ".join(cand))
+                if sc > best_score + 0.02:
+                    best, best_score = (i, n), sc
+        if best is None:
+            out.append(s)
+            continue
+        i, n = best
+        pos = i + n
+        replaced += 1
+        out.append({**s, "text": " ".join(lines[i:i + n]), "lyric_lines": lines[i:i + n],
+                    "lyrics": True})
+    return out, replaced
+
+
 def apply(segments, specs, audio, lang):
-    """Swap Whisper's lines for the lyrics; returns (segments, song ranges)."""
+    """Correct Whisper's song lines with the lyrics; returns (segments, ranges)."""
     import whisperx
     model, meta = whisperx.load_align_model(language_code=lang, device="cpu")
     songs = []
@@ -238,11 +291,25 @@ def apply(segments, specs, audio, lang):
                 print("      %s: could not find this song (best match %.0f%%) — "
                       "give its time, e.g. 31:24-33:25=%s" % (path, score * 100, path))
                 continue
-            print("      %s: found at %d:%02d–%d:%02d (%.0f%% match)" % (
-                path, rng[0] // 60, rng[0] % 60, rng[1] // 60, rng[1] % 60, score * 100))
-        a, z = rng
-        new = align_lines(lines, a, z, audio, lang, model, meta)
-        segments = [s for s in segments if s["end"] <= a or s["start"] >= z] + new
-        segments.sort(key=lambda s: s["start"])
-        songs.append((a, z))
+        segments, n = correct(segments, lines, rng)
+        # time each corrected line to the singing inside Whisper's own span
+        timed = []
+        for sg in segments:
+            if sg.get("lyric_lines") and not sg.get("timed"):
+                for t in align_lines(sg["lyric_lines"], sg["start"], sg["end"],
+                                     audio, lang, model, meta):
+                    t["timed"] = True
+                    t["lyric_lines"] = [t["text"]]
+                    timed.append(t)
+            else:
+                timed.append(sg)
+        segments = timed
+        hit = [s for s in segments if s.get("lyric_lines") and rng[0] <= s["start"] < rng[1]]
+        if not hit:
+            print("      %s: nothing matched closely enough — left as Whisper heard it" % path)
+            continue
+        a, z = hit[0]["start"], hit[-1]["end"]
+        print("      %s: %d sung line(s) corrected, %d:%02d–%d:%02d" % (
+            path, n, a // 60, a % 60, z // 60, z % 60))
+        songs.append((a, z + 0.5))
     return segments, songs

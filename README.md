@@ -69,13 +69,18 @@ python subtitle.py film.mkv --isolate-vocals \
   --lyrics "https://…/os-gatos-siameses" --lyrics "https://…/bella-notte"
 ```
 
-The tool fetches each page, keeps the block that looks like lyrics and saves it
-as `lyrics/<page-name>.txt` (kept out of git — lyrics are copyrighted). It finds
-the song in the film by comparing the lyrics with what Whisper heard, then times
-every word to the singing; each lyric line becomes its own subtitle, marked ♪.
-If a song can't be found, give its time: `--lyrics 31:24-33:25=https://…`.
-Check the saved `.txt` the first time — if a chorus is written once with
-"(x2)", write it out twice so the timing follows the singing.
+The tool fetches each page, keeps the block that looks like lyrics (dropping the
+site's title and clutter) and saves it as `lyrics/<page-name>.txt` (kept out of
+git — lyrics are copyrighted). It finds the song in the film, then goes through
+what Whisper heard there line by line: a line that clearly is one to three lines
+of the lyrics is replaced by them and re-timed to the singing, and marked ♪.
+Films often sing a shorter version than the published lyrics, so lyric lines the
+film doesn't sing are simply skipped, and anything that doesn't match — dialogue
+over the music — is left alone. If a song can't be found, give its time:
+`--lyrics 31:24-33:25=https://…`.
+
+Song ranges come from `--songs` and `--lyrics`. Guessing them by ear
+(`--detect-songs`) is available but unreliable: busy scenes look like singing.
 
 Everything slow is cached in `film-subs/work/`, so adding lyrics after a first
 run only redoes the quick steps.
