@@ -57,6 +57,30 @@ def blocks_of(path):
     return [b.split("\n") for b in open(path, encoding="utf-8").read().strip().split("\n\n")]
 
 
+def tidy(out):
+    """House style across lines: one kind of speaker dash, no empty dash lines,
+    and a capital letter where a new sentence starts. Lyrics are left alone."""
+    changed = 0
+    prev_end = "."
+    for b in out:
+        body = b[2]
+        if "♪" in body:
+            prev_end = "."
+            continue
+        lines = [re.sub(r"^[–—]\s*", "- ", l) for l in body.split("\n")]
+        lines = [l for l in lines if l.strip() not in ("-", "")]
+        if len(lines) == 1 and lines[0].startswith("- "):
+            lines[0] = lines[0][2:]             # a lone dash means nothing
+        new = "\n".join(lines)
+        if re.search(r"[.!?…]$", prev_end) and not new.startswith("..."):
+            new = re.sub(r"^(- )?([a-zà-ú])", lambda m: (m.group(1) or "") + m.group(2).upper(), new)
+        if new != body:
+            b[2] = new
+            changed += 1
+        prev_end = new.rstrip()[-1:] if new.strip() else prev_end
+    return changed
+
+
 def main():
     src = sys.argv[1]
     report_only = "--report" in sys.argv
@@ -81,6 +105,7 @@ def main():
                 break
         out.append([b[0], stamp, new])
 
+    fixed += tidy(out)
     print(f"  {fixed} line(s) corrected automatically")
     print(f"  {len(flagged)} line(s) need a human ear:\n")
     for t, txt, why in flagged[:40]:

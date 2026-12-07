@@ -5,6 +5,7 @@
 # names
 \bdona dama\b	Dona Dama
 (?<!uma )(?<!autêntica )\bdama\b	Dama
+\bdona damazinha\b	Dona Damazinha
 \bdamazinha\b	Damazinha
 \btruta\b	Truta
 \btia sara\b	Tia Sara
@@ -41,7 +42,7 @@
 \bmetália\b	medalha
 \bmordome\b	mordomo
 \binsupagáveis\b	inseparáveis
-\blágrimas muito confortáveis\b	lares muito confortáveis
+\blágrimas(\s+)muito confortáveis\b	lares\1muito confortáveis
 \bnobleza\b	nobreza
 \bcalcanhar de aquilas\b	calcanhar de Aquiles
 \bcalcanhar aquilo\b	calcanhar de Aquiles
@@ -63,3 +64,44 @@
 
 # Peg, not the verb "pegue"
 \bpegue(?=,)	Peg
+
+# from reading the whole film through (Dec 2026)
+\bdão-lhe-me baixo\b	tão em baixo
+\bbem apanado\b	bem apanhado
+\bestá a beira\b	está bera
+\bde todo ser humano\b	de todo o ser humano
+\bOpicel\b	ó pincel
+\bfilhos, estás\b	filho, estás
+\bAlegre-te\b	Alegra-te
+\bQue disparada\b	Que disparate
+\bConheço bem a caça\b	Conheço bem a casa
+\bassustar de outra vez\b	assustar-te outra vez
+\bfaz um robô\b	faz ó-ó
+^O\.$	O
+\baí embaixo\b	aí em baixo
+\bAnda, chegamos\b	Anda, chegámos
+\bserá-se que\b	sabes que
+\bcerrar\b	serrar
+\bEstou de par de tudo\b	Estou a par de tudo
+\bo Mama Schultz\b	a Mama Schultz
+\btropa simpática\b	troppo simpatica
+\bportuguês tropa bono\b	português troppo bene
+\bos queis não falam\b	os cães não falam
+\bEle parou-me a mim\b	Ele falou-me a mim
+\bOlhe outra vez\b	Olha outra vez
+\bÉ com gorro que diz\b	É como o Boris diz
+^Para onde é\.$	Para onde é
+\bem que se mete\.$	em que se mete,
+\bo Vagabundo só faz sempre\b	o Vagabundo safa-se sempre
+\bLembrou-se da Lulu\.	Lembram-se da Lulu?
+\birmãnita\b	hermanita
+\bMas quando a encontro\b	Mas quando a encontrar
+\bSeu garfeiro\b	Seu rafeiro
+\bNão me falo daquele\b	Não me fales daquele
+\bJoanita\b	Juanita
+\bcortinhola\b	portinhola
+\brafaeiro\b	rafeiro
+\bBanhei-os no quarto\b	Apanhei-o no quarto
+\bTeguta\b	Truta
+\bpaguei o sentido do olfato\b	perdi o sentido do olfato
+\bCheirei a mal entrei\b	Cheirei-a mal entrei
