@@ -79,6 +79,12 @@ film doesn't sing are simply skipped, and anything that doesn't match — dialog
 over the music — is left alone. If a song can't be found, give its time:
 `--lyrics 31:24-33:25=https://…`.
 
+Lyrics from another dub (say, the Brazilian one) can still help where the two
+versions sing the same words: pass them with `--lyrics-other-dub` instead of
+`--lyrics`, so only near-identical lines are used and nothing in a different
+wording slips in. The tool reports
+how many lines it corrected; none means the versions differ.
+
 Song ranges come from `--songs` and `--lyrics`. Guessing them by ear
 (`--detect-songs`) is available but unreliable: busy scenes look like singing.
 

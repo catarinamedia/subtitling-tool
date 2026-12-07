@@ -25,6 +25,7 @@ lyrics/ is in .gitignore.
 import difflib, html, os, re, unicodedata, urllib.request
 from html.parser import HTMLParser
 
+OTHER_DUB_MIN = 0.8     # how close a line from another dub's lyrics must be
 LYRICS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lyrics")
 
 
@@ -277,12 +278,15 @@ def correct(segments, lines, rng, min_score=0.5):
     return out, replaced
 
 
-def apply(segments, specs, audio, lang):
+def apply(segments, specs, audio, lang, min_score=0.5):
     """Correct Whisper's song lines with the lyrics; returns (segments, ranges)."""
     import whisperx
     model, meta = whisperx.load_align_model(language_code=lang, device="cpu")
     songs = []
     for spec in specs:
+        need = min_score
+        if spec.startswith("other-dub:"):    # another dub's lyrics: near-identical only
+            spec, need = spec[len("other-dub:"):], max(min_score, OTHER_DUB_MIN)
         path, rng = parse_spec(spec)
         lines = read_lines(path)
         if rng is None:
@@ -291,7 +295,7 @@ def apply(segments, specs, audio, lang):
                 print("      %s: could not find this song (best match %.0f%%) — "
                       "give its time, e.g. 31:24-33:25=%s" % (path, score * 100, path))
                 continue
-        segments, n = correct(segments, lines, rng)
+        segments, n = correct(segments, lines, rng, need)
         # time each corrected line to the singing inside Whisper's own span
         timed = []
         for sg in segments:
@@ -306,7 +310,8 @@ def apply(segments, specs, audio, lang):
         segments = timed
         hit = [s for s in segments if s.get("lyric_lines") and rng[0] <= s["start"] < rng[1]]
         if not hit:
-            print("      %s: nothing matched closely enough — left as Whisper heard it" % path)
+            print("      %s: nothing matched closely enough — left as Whisper heard it "
+                  "(these may be another dub's lyrics)" % path)
             continue
         a, z = hit[0]["start"], hit[-1]["end"]
         print("      %s: %d sung line(s) corrected, %d:%02d–%d:%02d" % (

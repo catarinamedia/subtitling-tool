@@ -62,6 +62,12 @@ def main():
     p.add_argument("--model", default="large-v3", help="large-v3 or large-v3-turbo")
     p.add_argument("--isolate-vocals", action="store_true",
                    help="separate voices from music first; recommended for musicals")
+    p.add_argument("--lyrics-min", type=float, default=0.5,
+                   help="how closely a sung line must match to be replaced, 0-1 "
+                        "(default 0.5; 0.75+ for lyrics from another dub, e.g. Brazilian)")
+    p.add_argument("--lyrics-other-dub", action="append", default=[],
+                   help="lyrics from a different dub (e.g. Brazilian): only lines "
+                        "sung near-identically in this one are used; repeatable")
     p.add_argument("--detect-songs", action="store_true",
                    help="guess song ranges by ear (unreliable; prefer --songs/--lyrics)")
     p.add_argument("--songs", help="sung second ranges, e.g. 90-140,600-700 (overrides detection)")
@@ -84,7 +90,7 @@ def main():
     songs_file = os.path.join(out, "songs.txt")
 
     print("\n— transcribing")
-    if a.skip_transcribe and a.lyrics:
+    if a.skip_transcribe and (a.lyrics or a.lyrics_other_dub):
         sys.exit("--lyrics needs the transcription step; drop --skip-transcribe "
                  "(the slow parts are cached, so it is quick)")
     if a.skip_transcribe:
@@ -93,13 +99,14 @@ def main():
         print("  reusing %s" % raw)
     else:
         import transcribe
+        specs = (a.lyrics or []) + ["other-dub:" + x for x in a.lyrics_other_dub]
         transcribe.run(a.film, out, track=a.track, model=a.model,
-                       vocals=a.isolate_vocals, lyrics=a.lyrics,
-                       detect_songs=a.detect_songs)
+                       vocals=a.isolate_vocals, lyrics=specs or None,
+                       detect_songs=a.detect_songs, lyrics_min=a.lyrics_min)
 
     # songs you name and songs found (or given lyrics) both count
     ranges = [r for r in (a.songs or "").split(",") if r]
-    if os.path.exists(songs_file) and not (a.songs and not a.lyrics):
+    if os.path.exists(songs_file) and not (a.songs and not (a.lyrics or a.lyrics_other_dub)):
         ranges += [r for r in open(songs_file).read().strip().split(",") if r]
     songs = ",".join(dict.fromkeys(ranges))
 

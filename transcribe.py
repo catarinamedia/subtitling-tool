@@ -354,7 +354,8 @@ def write_review(cues, segments, path, n=60):
 # ---------------------------------------------------------------- main
 
 def run(film, outdir, track=0, lang="pt", model="large-v3", backend="auto",
-        vocals=False, prompt=None, keep_all=False, lyrics=None, detect_songs=False):
+        vocals=False, prompt=None, keep_all=False, lyrics=None, detect_songs=False,
+        lyrics_min=0.5):
     os.makedirs(outdir, exist_ok=True)
     work = os.path.join(outdir, "work")
     os.makedirs(work, exist_ok=True)
@@ -437,7 +438,7 @@ def run(film, outdir, track=0, lang="pt", model="large-v3", backend="auto",
     if lyrics:
         print("      swapping in lyrics…")
         import lyrics as lyr
-        segs, lyric_songs = lyr.apply(segs, lyrics, audio, lang)
+        segs, lyric_songs = lyr.apply(segs, lyrics, audio, lang, lyrics_min)
 
     print("  6/6 cutting into subtitles…")
     cues = build_cues(words_of(segs))
@@ -512,6 +513,12 @@ def main():
     p.add_argument("--prompt", help="override the European Portuguese prompt")
     p.add_argument("--keep-all", action="store_true",
                    help="keep segments VAD heard no speech in")
+    p.add_argument("--lyrics-min", type=float, default=0.5,
+                   help="how closely a sung line must match the lyrics to be replaced, "
+                        "0-1 (default 0.5; use 0.75+ for lyrics from another dub)")
+    p.add_argument("--lyrics-other-dub", action="append", default=[],
+                   help="lyrics from a different dub (e.g. Brazilian): only lines "
+                        "sung near-identically in this one are used; repeatable")
     p.add_argument("--detect-songs", action="store_true",
                    help="guess song ranges from voice over loud music (unreliable: "
                         "busy scenes look like songs); --songs is better")
@@ -527,8 +534,10 @@ def main():
     if a.list_tracks:
         list_tracks(a.film)
         return
+    specs = (a.lyrics or []) + ["other-dub:" + x for x in a.lyrics_other_dub]
     run(a.film, a.out, a.track, a.lang, a.model, a.backend,
-        a.isolate_vocals, a.prompt, a.keep_all, a.lyrics, a.detect_songs)
+        a.isolate_vocals, a.prompt, a.keep_all, specs or None, a.detect_songs,
+        a.lyrics_min)
 
 
 if __name__ == "__main__":
