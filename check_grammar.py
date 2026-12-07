@@ -171,6 +171,8 @@ def main():
     out = [b for b in out if b[2].strip()]   # nothing left to show
     # lines Whisper missed altogether, added by the fixes file
     for a, z, text in inserts:
+        if any(b[2].strip() == text.strip() and abs(secs(b[1]) - a) < 3 for b in out):
+            continue                         # already there from an earlier pass
         out.append([0, "%s --> %s" % (clock(a), clock(z)), text])
         fixed += 1
     out.sort(key=lambda b: secs(b[1]))
