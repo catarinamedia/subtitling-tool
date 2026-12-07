@@ -36,6 +36,7 @@ MAX_CHARS = 84          # two lines of 42
 MAX_DUR = 6.0
 PAUSE = 0.6             # a silence this long always ends a cue
 MIN_SPEECH_OVERLAP = 0.25
+ABBREV = re.compile(r"^(Dr|Dra|Sr|Sra|Srs|Mr|Mrs|Ms|St|D)\.$")   # not sentence ends
 
 # Whisper continues in the register of its prompt. A prompt written in European
 # Portuguese — with its spellings and its "tu" and "vocês" — pulls the
@@ -274,7 +275,7 @@ def build_cues(words):
     for i, w in enumerate(words):
         # Whisper ends a segment where a line ends, punctuated or not;
         # running two segments into one cue glues separate lines together.
-        if cur and w["seg"] != cur[-1]["seg"]:
+        if cur and w["seg"] != cur[-1]["seg"] and not ABBREV.match(cur[-1]["w"]):
             flush()
         if cur:
             text = " ".join(x["w"] for x in cur + [w])
@@ -293,10 +294,29 @@ def build_cues(words):
                     flush()
         cur.append(w)
         # a sentence end closes the cue once it is a reasonable size
-        if re.search(r"[.!?…]$", w["w"]) and len(" ".join(x["w"] for x in cur)) > 20:
+        if (re.search(r"[.!?…]$", w["w"]) and not ABBREV.match(w["w"])
+                and len(" ".join(x["w"] for x in cur)) > 20):
             flush()
     flush()
-    return cues
+
+    # A pause mid-sentence can strand a fragment ("Para a" | "cama!"). Join a
+    # cue that stops without punctuation to a next one carrying on in lower
+    # case, when they fit together and follow closely.
+    merged = []
+    for c in cues:
+        p = merged[-1] if merged else None
+        if (p and (not re.search(r"[.!?…,;:]$", p["text"])
+                   or (p["text"].endswith(",") and len(p["text"]) <= 15))
+                and re.match(r"[a-zà-ú]", c["text"])
+                and c["start"] - p["end"] < 2.0
+                and len(p["text"]) + 1 + len(c["text"]) <= MAX_CHARS
+                and c["end"] - p["start"] <= MAX_DUR + 1.5):
+            p["text"] += " " + c["text"]
+            p["end"] = c["end"]
+            p["segs"] = sorted(set(p["segs"]) | set(c["segs"]))
+        else:
+            merged.append(c)
+    return merged
 
 
 def write_srt(cues, path):

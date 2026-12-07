@@ -17,7 +17,7 @@
 # the muzzle
 \b(u)m açaí\b	\1m açaimo
 \bcolar e assign\b	coleira e açaimo
-\bassaimes?\b	açaimo
+\bassaimes\b	açaimes
 \bassaimo\b	açaimo
 \bda Saima, é a Iena\b	de açaimo, é a hiena
 \baquele açaimo\b	aquele açaimo
@@ -54,3 +54,4 @@
 \bvádio\b	vadio
 \bJoker\b	Joca
 \bDruta\b	Truta
+\bcolega\. Você gosta\b	coleira. Você gosta

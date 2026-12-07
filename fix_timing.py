@@ -49,7 +49,9 @@ for i, c in enumerate(cues):
         shortened += 1
     # never run into the next cue
     if i + 1 < len(cues) and c["z"] > cues[i + 1]["a"] - GAP:
-        c["z"] = max(c["a"] + MIN_DUR, cues[i + 1]["a"] - GAP)
+        # the next line wins: two subtitles on screen at once is worse
+        # than one that is briefly shorter than ideal
+        c["z"] = max(c["a"] + 0.3, cues[i + 1]["a"] - GAP)
 
 out = []
 for i, c in enumerate(cues, 1):

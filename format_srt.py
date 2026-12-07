@@ -117,7 +117,7 @@ def main():
             c["end"] = c["start"] + MAX_DUR
     for a, b in zip(cues, cues[1:]):
         if a["end"] > b["start"] - GAP:
-            a["end"] = max(a["start"] + MIN_DUR * 0.6, b["start"] - GAP)
+            a["end"] = max(a["start"] + 0.3, b["start"] - GAP)
 
     out = []
     for n, c in enumerate(cues, 1):
