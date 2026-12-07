@@ -38,13 +38,22 @@ class _Blocks(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.stack, self.skip, self.blocks = [], 0, []
+        # Genius marks its lyrics, split across several containers
+        self.marked, self.depths, self.depth = [], [], 0
 
     def handle_starttag(self, tag, attrs):
         if tag in self.SKIP:
             self.skip += 1
+        if tag not in ("br", "img", "meta", "link", "input", "hr"):
+            self.depth += 1
+            if dict(attrs).get("data-lyrics-container") == "true":
+                self.depths.append(self.depth)
+                self.marked.append([])
         if tag == "br":
             if self.stack:
                 self.stack[-1].append("\n")
+            if self.depths:
+                self.marked[-1].append("\n")
             return
         if tag in self.BREAK:
             self.stack.append([])
@@ -52,6 +61,10 @@ class _Blocks(HTMLParser):
     def handle_endtag(self, tag):
         if tag in self.SKIP and self.skip:
             self.skip -= 1
+        if tag not in ("br", "img", "meta", "link", "input", "hr"):
+            if self.depths and self.depth == self.depths[-1]:
+                self.depths.pop()
+            self.depth -= 1
         if tag in self.BREAK and tag != "br" and self.stack:
             text = "".join(self.stack.pop())
             self.blocks.append(text)
@@ -61,6 +74,11 @@ class _Blocks(HTMLParser):
     def handle_data(self, data):
         if not self.skip and self.stack:
             self.stack[-1].append(data)
+        if self.depths and not self.skip:
+            self.marked[-1].append(data)
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
 
 
 def extract_lyrics(page):
@@ -68,6 +86,11 @@ def extract_lyrics(page):
     few links' worth of words per line, nothing like a paragraph of prose."""
     p = _Blocks()
     p.feed(page)
+    if p.marked:                            # a site that labels its lyrics
+        lines = [l.strip() for block in p.marked
+                 for l in "".join(block).splitlines() if l.strip()]
+        if len(lines) >= 4:
+            return [html.unescape(l) for l in lines]
     best, best_score = None, 0
     for block in p.blocks:
         lines = [l.strip() for l in block.splitlines() if l.strip()]
@@ -86,7 +109,10 @@ def extract_lyrics(page):
 def fetch(url):
     """Download a lyrics page and save its lyrics as lyrics/<page-name>.txt."""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) subtitling-tool"})
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                      "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+        "Accept": "text/html,application/xhtml+xml",
+        "Accept-Language": "pt-PT,pt;q=0.9,en;q=0.8"})
     with urllib.request.urlopen(req, timeout=30) as r:
         charset = r.headers.get_content_charset() or "utf-8"
         page = r.read().decode(charset, errors="replace")
