@@ -140,4 +140,10 @@
 ^Pois é, ela já deve ter\b	Oiça, ela já deve ter
 ^Bem, ela já está tão crescida	Ela já está tão crescida
 \bfico para ali\b	viro para ali
-\bvou(\s+)entregar,	vou\1enterrar,
+\bentregar, é o meu banco	enterrar, é o meu banco
+
+# 10:22 Dama calls out: "Joca! Oh, Joca! Olá, Joca!"
+@10:22	^Joca! Oh,$	Joca!
+@10:26	^Joca!$	Oh, Joca!
+@10:32	^Olá,$	Olá, Joca!
+@10:34	^Joca!$	
