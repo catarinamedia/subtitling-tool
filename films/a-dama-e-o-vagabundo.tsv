@@ -163,3 +163,8 @@
 ^É Borracho\.$	Ei, Borracho.
 ^Vamos obter almoço\.	Vamos ao pequeno-almoço.
 ^Parniz\?	Bernie's?
+
+# 15:40 Tony: "Bom dia, bambino." then, in Italian, "Vuoi mangiare?"
+@15:40	^O que é que o patrão\s+guardou uns belos ossos para$	Bom dia, bambino.
++15:44.7-15:48.2	Vuoi mangiare?
+@15:47	^ti\?$	
