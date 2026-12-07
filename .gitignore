@@ -13,3 +13,6 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+
+# lyrics are copyrighted: keep them on your own computer
+lyrics/

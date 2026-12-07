@@ -14,6 +14,9 @@ Everything lands in a folder beside the film (FILM-subs/), and the finished
 file is also written as FILM.pt.srt next to the film, which VLC, IINA and
 most players pick up automatically.
 
+Songs you have the lyrics for: save each as a text file (one sung line per
+line) and add --lyrics lyrics/song.txt — see lyrics.py.
+
 Re-running with --skip-transcribe reuses the transcription and only redoes the
 cheap clean-up steps — handy after adding words to data/br_to_pt.tsv or a
 film's fixes file.
@@ -37,6 +40,9 @@ def main():
                    help="separate voices from music first; finds songs too")
     p.add_argument("--songs", help="sung second ranges, e.g. 90-140,600-700 (overrides detection)")
     p.add_argument("--fixes", help="this film's own fixes, e.g. films/beauty-and-the-beast.tsv")
+    p.add_argument("--lyrics", action="append",
+                   help="a song's lyrics as a text file (one sung line per line), "
+                        "optionally with its time: 31:24-33:25=file.txt; repeat per song")
     p.add_argument("--silent-until", type=float, help="drop anything before this second")
     p.add_argument("--skip-transcribe", action="store_true",
                    help="reuse raw.srt from an earlier run")
@@ -49,6 +55,9 @@ def main():
     songs_file = os.path.join(out, "songs.txt")
 
     print("\n— transcribing")
+    if a.skip_transcribe and a.lyrics:
+        sys.exit("--lyrics needs the transcription step; drop --skip-transcribe "
+                 "(the slow parts are cached, so it is quick)")
     if a.skip_transcribe:
         if not os.path.exists(raw):
             sys.exit("no %s yet — run once without --skip-transcribe" % raw)
@@ -56,11 +65,13 @@ def main():
     else:
         import transcribe
         transcribe.run(a.film, out, track=a.track, model=a.model,
-                       vocals=a.isolate_vocals)
+                       vocals=a.isolate_vocals, lyrics=a.lyrics)
 
-    songs = a.songs
-    if not songs and os.path.exists(songs_file):
-        songs = open(songs_file).read().strip()
+    # songs you name and songs found (or given lyrics) both count
+    ranges = [r for r in (a.songs or "").split(",") if r]
+    if os.path.exists(songs_file) and not (a.songs and not a.lyrics):
+        ranges += [r for r in open(songs_file).read().strip().split(",") if r]
+    songs = ",".join(dict.fromkeys(ranges))
 
     formatted, fixed = os.path.join(out, "formatted.srt"), os.path.join(out, "fixed.srt")
     checked, final = os.path.join(out, "checked.srt"), os.path.join(out, "final.srt")

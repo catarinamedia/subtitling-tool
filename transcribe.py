@@ -83,6 +83,9 @@ def isolate_vocals(wav, workdir, chunk=300):
 
     A whole film at once needs more memory than most machines have, so the
     audio is separated in chunks of `chunk` seconds and stitched back."""
+    done = [os.path.join(workdir, k + ".wav") for k in ("vocals", "no_vocals")]
+    if all(os.path.exists(d) for d in done):
+        return done[0], done[1]             # separated on an earlier run
     parts = os.path.join(workdir, "parts")
     os.makedirs(parts, exist_ok=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", wav, "-f", "segment",
@@ -249,7 +252,7 @@ def words_of(segments):
         ws = s.get("words") or []
         for w in ws:
             words.append({"w": w["word"], "a": w.get("start"), "z": w.get("end"),
-                          "seg": si})
+                          "seg": si, "lyr": bool(s.get("lyrics"))})
     for i, w in enumerate(words):
         if w["a"] is None:
             prev = next((words[j]["z"] for j in range(i - 1, -1, -1)
@@ -269,7 +272,8 @@ def build_cues(words):
         if cur:
             cues.append({"start": cur[0]["a"], "end": cur[-1]["z"],
                          "text": " ".join(w["w"] for w in cur).strip(),
-                         "segs": sorted({w["seg"] for w in cur})})
+                         "segs": sorted({w["seg"] for w in cur}),
+                         "lyr": any(w["lyr"] for w in cur)})
             cur.clear()
 
     for i, w in enumerate(words):
@@ -305,7 +309,8 @@ def build_cues(words):
     merged = []
     for c in cues:
         p = merged[-1] if merged else None
-        if (p and (not re.search(r"[.!?…,;:]$", p["text"])
+        if (p and not p["lyr"] and not c["lyr"]     # a lyric line stays a line
+                and (not re.search(r"[.!?…,;:]$", p["text"])
                    or (p["text"].endswith(",") and len(p["text"]) <= 15))
                 and re.match(r"[a-zà-ú]", c["text"])
                 and c["start"] - p["end"] < 2.0
@@ -348,7 +353,7 @@ def write_review(cues, segments, path, n=60):
 # ---------------------------------------------------------------- main
 
 def run(film, outdir, track=0, lang="pt", model="large-v3", backend="auto",
-        vocals=False, prompt=None, keep_all=False):
+        vocals=False, prompt=None, keep_all=False, lyrics=None):
     os.makedirs(outdir, exist_ok=True)
     work = os.path.join(outdir, "work")
     os.makedirs(work, exist_ok=True)
@@ -427,6 +432,12 @@ def run(film, outdir, track=0, lang="pt", model="large-v3", backend="auto",
         with open(aligned, "w", encoding="utf-8") as fh:
             json.dump(segs, fh, ensure_ascii=False)
 
+    lyric_songs = []
+    if lyrics:
+        print("      swapping in lyrics…")
+        import lyrics as lyr
+        segs, lyric_songs = lyr.apply(segs, lyrics, audio, lang)
+
     print("  6/6 cutting into subtitles…")
     cues = build_cues(words_of(segs))
     write_srt(cues, os.path.join(outdir, "raw.srt"))
@@ -447,6 +458,9 @@ def run(film, outdir, track=0, lang="pt", model="large-v3", backend="auto",
     songs = []
     if music:
         songs = find_songs(regions, load(music))
+    # a song you gave lyrics for is a song, whatever the detector thought
+    songs = sorted(set(songs) | set(lyric_songs))
+    if songs or lyric_songs:
         spec = ",".join("%d-%d" % (a, b) for a, b in songs)
         with open(os.path.join(outdir, "songs.txt"), "w") as fh:
             fh.write(spec + "\n")
@@ -495,6 +509,9 @@ def main():
     p.add_argument("--prompt", help="override the European Portuguese prompt")
     p.add_argument("--keep-all", action="store_true",
                    help="keep segments VAD heard no speech in")
+    p.add_argument("--lyrics", action="append",
+                   help="a song's lyrics as a text file, one line per sung line; "
+                        "optionally with its time: 31:24-33:25=file.txt (repeatable)")
     a = p.parse_args()
 
     if not os.path.exists(a.film):
@@ -505,7 +522,7 @@ def main():
         list_tracks(a.film)
         return
     run(a.film, a.out, a.track, a.lang, a.model, a.backend,
-        a.isolate_vocals, a.prompt, a.keep_all)
+        a.isolate_vocals, a.prompt, a.keep_all, a.lyrics)
 
 
 if __name__ == "__main__":

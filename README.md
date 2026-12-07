@@ -58,6 +58,28 @@ How each of Whisper's old problems is now handled:
   pulls spelling and vocabulary toward Portugal before `fix_pt.py` steps in.
 - **Several dubs in one file.** `--list-tracks` and `--track` pick the right one.
 
+### Songs with real lyrics
+
+Singing is where Whisper struggles most. If you can find a song's lyrics,
+give the tool the link to the page (or a text file, one sung line per line)
+and it swaps them in for Whisper's guesses:
+
+```bash
+python subtitle.py film.mkv --isolate-vocals \
+  --lyrics "https://…/os-gatos-siameses" --lyrics "https://…/bella-notte"
+```
+
+The tool fetches each page, keeps the block that looks like lyrics and saves it
+as `lyrics/<page-name>.txt` (kept out of git — lyrics are copyrighted). It finds
+the song in the film by comparing the lyrics with what Whisper heard, then times
+every word to the singing; each lyric line becomes its own subtitle, marked ♪.
+If a song can't be found, give its time: `--lyrics 31:24-33:25=https://…`.
+Check the saved `.txt` the first time — if a chorus is written once with
+"(x2)", write it out twice so the timing follows the singing.
+
+Everything slow is cached in `film-subs/work/`, so adding lyrics after a first
+run only redoes the quick steps.
+
 ### Already-corrected subtitles, wrong timings
 
 ```bash
