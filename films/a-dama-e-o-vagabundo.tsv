@@ -54,3 +54,12 @@
 \bJoker\b	Joca
 \bDruta\b	Truta
 \bcolega\. Você gosta\b	coleira. Você gosta
+
+# The dogs think "querido" and "querida" are the couple's names, and talk
+# ABOUT them ("o Querido", "a Querida"); the couple say it TO each other
+# ("querida", "minha querida") and stay lower case.
+\b(o|a|do|da|ao|à|no|na|pelo|pela)\s+querido\b	\1 Querido
+\b(o|a|do|da|ao|à|no|na|pelo|pela)\s+querida\b	\1 Querida
+
+# Peg, not the verb "pegue"
+\bpegue(?=,)	Peg

@@ -119,6 +119,22 @@ def main():
         if a["end"] > b["start"] - GAP:
             a["end"] = max(a["start"] + 0.3, b["start"] - GAP)
 
+    # Whisper often leaves a sentence without its full stop. A line that
+    # stops bare is a finished sentence when the next one starts a new one
+    # (a capital letter, a speaker dash) or after a real pause.
+    closed = 0
+    for i, c in enumerate(cues):
+        t = c["text"].strip()
+        if not t or re.search(r"[.!?…,;:\-–—\"»)]$", t):
+            continue
+        if any(a <= c["start"] < b for a, b in songs):
+            continue                        # lyrics keep their own punctuation
+        nxt = cues[i + 1] if i + 1 < len(cues) else None
+        if (nxt is None or nxt["start"] - c["end"] > 1.5
+                or re.match(r"[A-ZÀ-Ý¿¡\"«\-–—]", nxt["text"].strip())):
+            c["text"] = t + "."
+            closed += 1
+
     out = []
     for n, c in enumerate(cues, 1):
         text = c["text"].strip()
@@ -134,6 +150,7 @@ def main():
     print(f"  {len(cues)} cues written to {dst}")
     print(f"  {over} were over {MAX_CHARS} characters and have been wrapped")
     print(f"  {len(songs)} song range(s) marked with notes")
+    print(f"  {closed} sentence(s) given the full stop Whisper left off")
 
 
 if __name__ == "__main__":
