@@ -8,8 +8,21 @@ lists the rest for a person to judge.
 
     python3 check_grammar.py in.srt out.srt      fix and report
     python3 check_grammar.py in.srt --report     report only
+    ... --fixes films/beauty-and-the-beast.tsv   add one film's own fixes
 """
 import re, sys
+
+
+def load_fixes(path):
+    """regex<TAB>replacement per line; # starts a comment."""
+    out = []
+    for line in open(path, encoding="utf-8"):
+        line = line.rstrip("\n")
+        if not line.strip() or line.lstrip().startswith("#") or "\t" not in line:
+            continue
+        pat, rep = line.split("\t", 1)
+        out.append((pat, rep))
+    return out
 
 # Confusions Whisper makes between words that sound alike, where only one
 # reading is grammatical. Each is a whole phrase so context decides.
@@ -22,20 +35,16 @@ FIXES = [
     (r"\bvelha pedindo\b", "velha pedinte"),
     # wrong gender/number on a noun
     (r"\bduelas de espadas?\b", "duelos de espadas"),
-    # character names Whisper mangles — a learner would otherwise learn them wrong
-    (r"\baquela Alê\b", "aquela Bela"),
-    (r"\bAlê\b", "Bela"),
-    (r"\bLef[óo]\b", "LeFou"),
-    (r"\bLefu\b", "LeFou"),
-    (r"\bangastou\b", "não é?"),
 ]
+# Character names and other one-film fixes live in films/<film>.tsv and are
+# passed with --fixes, so one film's names never touch another's subtitles.
 
 SUSPECT = [
     # preposition then a bare infinitive then another preposition
     (r"\b(de|em|para|com|por)\s+(abrir|fechar|correr|andar|ver|dar|pôr)\s+(contra|sobre|entre|dentro)\b",
      "preposition + infinitive where a noun belongs"),
     # article disagreeing with the following noun is usually a mishearing
-    (r"\b(o)\s+(uma|umas)\b|\b(a)\s+(um|uns)\b", "article disagreement"),
+    (r"\b(o)\s+(uma|umas)\b", "article disagreement"),   # "a um" is usually the preposition
     # gerund immediately after a noun, where Portugal uses a+infinitive or an
     # agent noun — a real grammar fault rather than a missing full stop
     (r"\b(um|uma|o|a)\s+\w+\s+\w+ndo\b(?!\s+(para|que|e))", "gerund after a noun"),
@@ -52,6 +61,9 @@ def main():
     src = sys.argv[1]
     report_only = "--report" in sys.argv
     dst = None if report_only else sys.argv[2]
+    fixes = list(FIXES)
+    if "--fixes" in sys.argv:
+        fixes += load_fixes(sys.argv[sys.argv.index("--fixes") + 1])
 
     out, fixed, flagged = [], 0, []
     for b in blocks_of(src):
@@ -59,7 +71,7 @@ def main():
             continue
         stamp, body = b[1], "\n".join(b[2:])
         new = body
-        for pat, rep in FIXES:
+        for pat, rep in fixes:
             new = re.sub(pat, rep, new, flags=re.I)
         if new != body:
             fixed += 1

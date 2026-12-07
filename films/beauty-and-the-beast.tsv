@@ -1,0 +1,8 @@
+# Beauty and the Beast — names Whisper mangles. regex<TAB>replacement.
+# Pass with: --fixes films/beauty-and-the-beast.tsv
+
+\baquela Alê\b	aquela Bela
+\bAlê\b	Bela
+\bLef[óo]\b	LeFou
+\bLefu\b	LeFou
+\bangastou\b	não é?

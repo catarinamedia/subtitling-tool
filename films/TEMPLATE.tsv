@@ -1,0 +1,5 @@
+# One film's own fixes: character names and phrases Whisper keeps mishearing.
+# Copy to films/<film-name>.tsv and pass it with --fixes.
+# Each line: a regular expression, a TAB, then the replacement.
+#
+# \bNome Errado\b	Nome Certo

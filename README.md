@@ -16,37 +16,83 @@ mechanically and list the rest for a person to judge.
 
 Work in progress.
 
-## The pipeline
+## Quick start (Mac)
 
-Transcribe first, with Whisper `large-v3`, then:
+```bash
+./setup.sh                                   # once: ffmpeg, Python 3.12, models' libraries
+source .venv/bin/activate                    # each new Terminal
+python transcribe.py film.mkv --list-tracks  # which audio track is the PT-PT dub?
+python subtitle.py film.mkv --track 1 --isolate-vocals
+```
+
+The finished subtitles land beside the film as `film.pt.srt`, where VLC and IINA
+load them on their own. Working files go in `film-subs/`, including
+`review.txt`: the lines Whisper was least sure of, worst first, which is where
+to spend listening time.
+
+## What happens
 
 | Step | Script | What it does |
 |---|---|---|
-| 1 | `format_srt.py` | Presentation. Wraps at 42 characters, two lines maximum, 1–7s on screen, marks songs `♪ … ♪`, splits two speakers with dashes. |
-| 2 | `fix_pt.py` | Brazilian → European orthography (*gênio* → *génio*, *trem* → *comboio*), and strips text Whisper invents over music and silence. |
-| 3 | `check_grammar.py` | Lines that are broken rather than merely misheard. Fixes the mechanical ones, reports the rest. `--report` to look without changing. |
-| 4 | `retime.py` | Re-runs Whisper asking for **word-level** timestamps → `word_times.json`. |
-| 5 | `apply_times.py` | Puts those real timings onto the corrected text, matching cue to segment by closest text. |
-| 6 | `fix_timing.py` | Timing by reading speed — ~17 characters/second, 1.1–6s, rather than one flat maximum. |
+| 1 | `transcribe.py` | Picks the audio track, optionally separates voices from music (**Demucs**), maps where people actually speak (**Silero VAD**), transcribes with Whisper `large-v3` (**mlx-whisper** on Apple Silicon, **faster-whisper** elsewhere), then pins every word to the audio with **WhisperX** forced alignment. Words are cut into subtitles at sentence ends, commas and pauses. |
+| 2 | `format_srt.py` | Presentation. Two lines of 42 maximum, broken where it reads best — balanced, after punctuation, never stranding *o* or *de* at a line end. Songs marked `♪ … ♪`, two speakers split with dashes. |
+| 3 | `fix_pt.py` | Brazilian → European orthography (*gênio* → *génio*, *trem* → *comboio*) from `data/br_to_pt.tsv`, and strips text Whisper invents. |
+| 4 | `check_grammar.py` | Lines that are broken rather than merely misheard. Fixes the mechanical ones, reports the rest. A film's own names go in `films/<film>.tsv` (`--fixes`). |
+| 5 | `fix_timing.py` | Time on screen the professional way: never gone before the words are, half a second after the voice stops, long enough to read at 13 characters a second (`--cps`), 1–7s, no flickering gaps, and held to the film's shot changes, which `subtitle.py` finds with ffmpeg. |
 
-Steps 4–6 exist because Whisper stamps each segment at its 30-second processing
-block, so a line spoken at 1:17 arrives stamped 1:00. The text from steps 1–3 is
-worth keeping — it has been corrected by hand — so the timings are replaced
-underneath it rather than everything being redone.
+`subtitle.py` runs all five. `--skip-transcribe` reruns only steps 2–5, for
+when you have added words to the data files.
 
-## Running it
+How each of Whisper's old problems is now handled:
+
+- **Timings seconds early.** Whisper stamped lines at its 30-second processing
+  blocks. Forced alignment places each word to within a few hundredths of a
+  second, and cues are built from those words.
+- **Invented lines.** Anything Whisper writes where the voice detector heard
+  no one is dropped, and `hallucination_silence_threshold` stops it filling
+  silences in the first place.
+- **Songs.** With `--isolate-vocals`, Whisper hears the singer without the
+  orchestra, and voice-over-loud-music stretches are written to `songs.txt` and
+  marked automatically. `--songs` still overrides.
+- **Brazilian Portuguese.** Whisper is prompted in European Portuguese, which
+  pulls spelling and vocabulary toward Portugal before `fix_pt.py` steps in.
+- **Several dubs in one file.** `--list-tracks` and `--track` pick the right one.
+
+### Songs with real lyrics
+
+Singing is where Whisper struggles most. If you can find a song's lyrics,
+give the tool the link to the page (or a text file, one sung line per line)
+and it swaps them in for Whisper's guesses:
 
 ```bash
-python3 format_srt.py    raw.srt  formatted.srt --songs 90-140,600-700
-python3 fix_pt.py        formatted.srt  fixed.srt
-python3 check_grammar.py fixed.srt  checked.srt          # or --report
-python3 retime.py        film.mkv -o word_times.json     # word-level timings
-python3 apply_times.py   checked.srt  word_times.json  final.srt
-python3 fix_timing.py    final.srt  final.srt            # optional second pass
+python subtitle.py film.mkv --isolate-vocals \
+  --lyrics "https://…/os-gatos-siameses" --lyrics "https://…/bella-notte"
 ```
 
-`--songs` takes second ranges that are sung. Without it nothing is marked as
-song, which is the safe default.
+The tool fetches each page, keeps the block that looks like lyrics (dropping the
+site's title and clutter) and saves it as `lyrics/<page-name>.txt` (kept out of
+git — lyrics are copyrighted). It finds the song in the film, then goes through
+what Whisper heard there line by line: a line that clearly is one to three lines
+of the lyrics is replaced by them and re-timed to the singing, and marked ♪.
+Films often sing a shorter version than the published lyrics, so lyric lines the
+film doesn't sing are simply skipped, and anything that doesn't match — dialogue
+over the music — is left alone. If a song can't be found, give its time:
+`--lyrics 31:24-33:25=https://…`.
+
+Song ranges come from `--songs` and `--lyrics`. Guessing them by ear
+(`--detect-songs`) is available but unreliable: busy scenes look like singing.
+
+Everything slow is cached in `film-subs/work/`, so adding lyrics after a first
+run only redoes the quick steps.
+
+### Already-corrected subtitles, wrong timings
+
+```bash
+python retime.py      film.mkv -o word_times.json
+python apply_times.py checked.srt word_times.json final.srt
+```
+
+The text is kept; only the timings underneath it are replaced.
 
 ## Films
 
@@ -55,7 +101,9 @@ work of the film they came from, so they stay with whoever holds the film. The
 tool is the part that can be shared.
 
 *Beauty and the Beast* was the first film through it, and is where the
-Brazilian→European word list and the phrase fixes below came from.
+Brazilian→European word list and the first phrase fixes came from. Its
+character names are in `films/beauty-and-the-beast.tsv` — names only, no film
+text. Start a new film's file from `films/TEMPLATE.tsv`.
 
 ## Licence
 
@@ -63,12 +111,9 @@ MIT — see `LICENSE`.
 
 ## Known rough edges
 
-- `format_srt.py`, `fix_pt.py`, `check_grammar.py` and `fix_timing.py` still
-  need chaining by hand. One entry point that runs all six in order is the
-  obvious next step.
-- The Brazilian→European word list in `fix_pt.py` and the phrase fixes in
-  `check_grammar.py` are hand-built from what one film happened to contain.
-  They will grow with each new one, which argues for moving them out of the
-  code and into a data file.
-- Song ranges are passed by hand. Whisper knows where the music is; nothing
-  currently asks it.
+- Song detection is a heuristic: a voice over loud music. A shouted line over
+  an action score can be mistaken for singing — check `songs.txt`.
+- The word list and phrase fixes still grow by hand, one film at a time.
+- On a Mac, alignment and vocal separation run on the CPU. A feature film
+  takes a while with `--isolate-vocals`; `--model large-v3-turbo` speeds up
+  transcription at a small cost in accuracy.
