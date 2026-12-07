@@ -14,15 +14,33 @@ import re, sys
 
 
 def load_fixes(path):
-    """regex<TAB>replacement per line; # starts a comment."""
+    """regex<TAB>replacement per line; # starts a comment.
+
+    A line starting @M:SS (or @H:MM:SS) and a TAB applies only to the
+    subtitle that starts at that moment, give or take two seconds:
+        @4:41<TAB>^Dama\\.$<TAB>
+    An empty replacement that leaves a subtitle empty removes it."""
     out = []
     for line in open(path, encoding="utf-8"):
         line = line.rstrip("\n")
         if not line.strip() or line.lstrip().startswith("#") or "\t" not in line:
             continue
+        at = None
+        if line.startswith("@"):
+            stamp, line = line[1:].split("\t", 1)
+            at = 0.0
+            for part in stamp.split(":"):
+                at = at * 60 + float(part)
+            if "\t" not in line:
+                continue
         pat, rep = line.split("\t", 1)
-        out.append((pat, rep))
+        out.append((pat, rep, at))
     return out
+
+
+def secs(stamp):
+    h, m, r = stamp.split(" --> ")[0].strip().split(":")
+    return int(h) * 3600 + int(m) * 60 + float(r.replace(",", "."))
 
 # Confusions Whisper makes between words that sound alike, where only one
 # reading is grammatical. Each is a whole phrase so context decides.
@@ -85,7 +103,7 @@ def main():
     src = sys.argv[1]
     report_only = "--report" in sys.argv
     dst = None if report_only else sys.argv[2]
-    fixes = list(FIXES)
+    fixes = [(p, r, None) for p, r in FIXES]
     if "--fixes" in sys.argv:
         fixes += load_fixes(sys.argv[sys.argv.index("--fixes") + 1])
 
@@ -95,10 +113,15 @@ def main():
             continue
         stamp, body = b[1], "\n".join(b[2:])
         new = body
-        for pat, rep in fixes:
+        t = secs(stamp)
+        for pat, rep, at in fixes:
+            if at is not None and abs(t - at) > 2.0:
+                continue
             new = re.sub(pat, rep, new, flags=re.I)
         if new != body:
             fixed += 1
+        if not new.strip():
+            continue                         # a fix removed this subtitle
         for pat, why in SUSPECT:
             if re.search(pat, new, re.I | re.M):
                 flagged.append((stamp.split(" --> ")[0], new, why))

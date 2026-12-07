@@ -360,6 +360,35 @@ def build_cues(words):
     return merged
 
 
+def snap_starts(cues, regions):
+    """Start each subtitle where the voice actually starts.
+
+    The aligner can put a line's first word in the silence before it, or on
+    the tail of the previous line's speech. The voice detector knows better:
+    if a subtitle begins in silence, or on speech that began before it and
+    is followed by a clear gap, it moves to the next stretch of speech."""
+    moved = 0
+    for c in cues:
+        if c.get("lyr"):
+            continue
+        regs = [r for r in regions if r[1] > c["start"] and r[0] < c["end"]]
+        if not regs:
+            continue
+        a = c["start"]
+        first = regs[0]
+        if first[0] > a + 0.25:                       # starts in silence
+            new = first[0] - 0.05
+        elif (len(regs) > 1 and first[0] < a - 0.1    # tail of the line before
+              and first[1] - a < 0.8 and regs[1][0] - first[1] > 0.8):
+            new = regs[1][0] - 0.05
+        else:
+            continue
+        if new < c["end"] - 0.3:
+            c["start"] = new
+            moved += 1
+    return moved
+
+
 def write_srt(cues, path):
     def t(x):
         x = max(0.0, x)
@@ -490,6 +519,9 @@ def run(film, outdir, track=0, lang="pt", model="large-v3", backend="auto",
 
     print("  6/6 cutting into subtitles…")
     cues = build_cues(words_of(segs))
+    n = snap_starts(cues, regions)
+    if n:
+        print("      %d subtitle start(s) moved to where the voice begins" % n)
     write_srt(cues, os.path.join(outdir, "raw.srt"))
 
     times = []

@@ -125,3 +125,9 @@
 ^Pois é que eu, rapaz\.$	Oiça aqui, ó rapaz,
 ^Quem é você, pagão\?$	quem é você para...
 \bPronto, está uma caminha\b	Pronto, aqui está uma caminha
+
+# The couple speak formally to each other (você / third person)
+^Olha, ela está triste\.	Olhe, ela está triste.
+
+# lines that shouldn't be there
+@4:41	^Dama\.$	
